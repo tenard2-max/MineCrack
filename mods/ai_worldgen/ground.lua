@@ -127,6 +127,10 @@ local function scan_column(ctx, x, z, y_min, y_max, classifier)
     return "not_found", nil, wet, lava
 end
 
+--- 열 하나의 지면을 찾는다. (진입로 계획 등 발자국 밖 열을 읽을 때 쓰는 공개 버전)
+-- 반환: 상태("ok"|"ignored"|"not_found"|"above_range"), 지면 y, 물 여부, 용암 여부
+ground.scan_column = scan_column
+
 --- 발자국 전체의 지면 높이를 샘플링한다.
 -- footprint = { min_x, min_z, size }, y_range = { min, max }
 -- 반환 survey = {

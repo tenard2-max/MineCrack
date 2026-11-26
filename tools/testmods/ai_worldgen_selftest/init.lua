@@ -6,9 +6,9 @@
 local TESTER_NAME = "selftest"
 -- 가짜 플레이어 위치. 지면 보정 시나리오가 set_player_position 으로 옮긴다.
 local player_position = { x = 0, y = 100, z = 0 }
--- 지형 생성 범위: 기존 성곽/기하 테스트(x -40..128) + 지면 보정 시나리오(x 130..470, z 0..160, y 최대 150)
+-- 지형 생성 범위: 기존 성곽/기하 테스트(x -40..128) + 지면 보정 시나리오(x 130..470, z 0..230, y 최대 150)
 local EMERGE_MIN = { x = -64, y = 70, z = -64 }
-local EMERGE_MAX = { x = 480, y = 150, z = 160 }
+local EMERGE_MAX = { x = 480, y = 150, z = 240 }
 -- 기존 테스트용 평지 판(지면 y=99). 지면 보정이 켜져 있으면 성은 자연 지형이 아니라 이 평지에 지어진다.
 local FLAT_BASE_MIN = { x = -64, z = -64 }
 local FLAT_BASE_MAX = { x = 100, z = 80 }

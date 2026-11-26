@@ -19,6 +19,7 @@ local TEST_MODULES = {
     "test_placement",
     "test_structures",
     "test_ground",
+    "test_approach",
     "test_grid",
     "test_chunk_seams",
     "test_nodes",

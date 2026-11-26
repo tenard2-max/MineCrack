@@ -31,6 +31,13 @@ ai_worldgen.ground_reference (지면 기준 높이) enum median median,min
 # 발자국 열 중 물속/물 위에 있는 열의 허용 비율 (0~1). 넘으면 /spawn_castle 이 거부합니다.
 ai_worldgen.max_water_ratio (허용 물 비율) float 0.05 0 1
 
+# 성문 바깥에 진입로(계단)를 자동으로 만들지 여부. 성문 앞 땅과 마당 바닥의 단차가 2칸 이상일 때만 만들어집니다.
+# (지면 보정이 켜져 있을 때만 동작)
+ai_worldgen.castle_gate_approach (성문 진입로) bool true
+
+# 성문 진입로의 최대 길이 (칸). 이보다 길게 필요하면 /spawn_castle 이 거부합니다.
+ai_worldgen.approach_max_length (진입로 최대 길이) int 16 4 32
+
 # /clear_area 의 반경 상한 (서버 정지 방지)
 ai_worldgen.max_clear_radius (clear_area 반경 상한) int 64 1 128
 

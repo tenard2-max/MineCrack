@@ -31,6 +31,7 @@
 | DEV-009 | 2026-11-26 | M3 | Qwen 성곽 검토, 크래시 1줄 수정본 통합, `/spawn_castle_qwen`, 비교 도구 `compare_castles.lua` | 완료 (인게임 육안 미검증) | ORD-012, 013 | QA-011, QA-012 |
 | DEV-010 | 2026-11-26 | M3 | 기본 성곽 구현 결정: 기준본 채택, Qwen 구현은 비교 기록으로 보관. Qwen 연계 교훈 정리 | 완료 | ORD-014 | QA-012 |
 | DEV-011 | 2026-11-26 | M4 | 지면 보정(`ground.lua`, `placement.level_site`, `terrain.lua`, `/spawn_castle` 지면 보정), 결정적 배치 격자 `grid.lua`, 청크 조각 합성 증명, 서버 합성 지형 시나리오 | 완료 (인게임 육안 미검증) | ORD-015 | QA-013, QA-014 |
+| DEV-012 | 2026-11-26 | M4 보완 | 성문 진입로(`approach.lua`, `placement.level_site` 연동, 설정 `castle_gate_approach`, `approach_max_length`), 서버 BFS 도달성 시나리오 | 완료 (인게임 육안 미검증) | ORD-016 | QA-014 |
 
 ## 상세 내역
 
@@ -194,6 +195,24 @@
   - 헤드리스 서버 통합 테스트 **171건 통과**(실패 0), `-FlatMode` **111건 통과**. 처리 시간 17~41ms(한도 1초). `ai_worldgen` 관련 경고/오류 로그 없음.
   - **미검증:** 인게임 육안 확인 (QA-013, `tests/MANUAL_TEST_M4.md`), 실제 자연 지형(v7 산악, 해안), Luanti 5.9 실기.
 - **남은 이슈:** 성문 진입로 미구현 (QA-014). M5에서 구조물별 고정 기준 높이 필요 (DEC-026). `ground.lua`의 탐색 범위(±16) 밖의 높은 산이나 깊은 계곡은 거부됨.
+### DEV-012 — M4 보완: 성문 진입로 (ORD-016 1단계)
+
+- **마일스톤:** M4 보완 / **작업 주체:** [ai_worldgen M0~M2 개발](c828cc03-40e8-45e5-9bba-0f5a7544c3f8) / **커밋:** `feat: M4 보완 성문 진입로 자동 생성` (DOCS 포함)
+- **오더/질문:** ORD-016, QA-014 답변 / DEC-028 ~ DEC-030
+- **내용:**
+  - `approach.lua`(신규, 순수): `gate_geometry`(성문 중심, 바깥 방향, 옆 방향, 진입로 반너비 계산), `lane_cell`, `lane_extent`, `plan`(길이와 방향 결정, 거부 사유), `apply`(조약돌 기초, 석재 벽돌 계단, 위 공간 비우기). 4방향 모두 성문 통로와 정렬됨을 테스트.
+  - `ground.lua`: `scan_column` 공개. `placement.lua`: `survey_bounds`가 성문 쪽으로 읽기 범위 확장, `level_site`가 진입로를 계획한 뒤(쓰기 전) 기초와 함께 적용하고 `site.approach`, `site.approach_nodes` 반환.
+  - `commands.lua`: `make_spawn_castle_command`의 `with_gate_approach`(기준본 true, Qwen false). 메시지에 `성문 진입로: 오르막|내리막 N칸 (단차 S)` 또는 `단차가 작아 불필요`.
+  - `config.lua`, `settingtypes.txt`: `castle_gate_approach`(bool, 기본 켜짐), `approach_max_length`(int, 기본 16, 4~32).
+  - 테스트: `test_approach.lua`(26건: 길이 계산, 거부 사유, 4방향 정렬, 경사와 계단식 지형에서의 BFS 도달성, 음성 대조군, 나무 제거, 쓰기 범위, 거부 시 맵 불변), `test_config.lua` 2건 추가. 서버: `engine_walk.lua`(엔진 노드를 읽는 BFS), `terrain_scenarios.lua` 14종(진입로 4종 추가, 성공 시나리오 전부에 성문 바깥 -> 마당 걷기 확인).
+- **개발 중 발견하고 고친 결함:** 도착 행 기준을 단차 -3~0 으로 했더니 진입로 끝이 지면보다 최대 3칸 높아 땅에서 올라갈 수 없었음(BFS가 발견) -> 도착 단차를 -1~0(점프 1회)으로 바꾸고 길이 기대값을 수정.
+- **요건서와 다르게 구현한 부분:** 요건서에 없는 기능(사용자 선택). DEC-028 ~ DEC-030.
+- **변경 파일:** `mods/ai_worldgen/approach.lua`(신규), `ground.lua`, `placement.lua`, `commands.lua`, `config.lua`, `settingtypes.txt`, `tests/{test_approach(신규),run,test_config,MANUAL_TEST_M4}`, `tools/testmods/ai_worldgen_selftest/{engine_walk(신규),terrain_scenarios,init}.lua`, `README.md`, `DOCS/*`
+- **검증:**
+  - 단위 테스트 **173건 통과**(기존 145 + 신규 28), `luacheck` **경고 0건**(35개 파일), `compare_castles.lua` 기준본 전 항목 통과 유지.
+  - 헤드리스 서버 통합 테스트 **210건 통과**(실패 0), `-FlatMode` **111건 통과**.
+  - **미검증:** 인게임 육안 확인(실제 자연 지형, 계단 모양, 정말로 걸어 들어가기), Luanti 5.9 실기. 절차: `MANUAL_TEST_M4.md` 2-1.
+- **남은 이슈:** 진입로 길이 상한(기본 16) 때문에 아주 가파른 지형 앞 성문은 거부됨(성문 방향 인자로 회피 가능). 진입로 바깥(옆 칸)의 나무와 지형은 정리하지 않음.
 
 ## 파일별 인덱스 (변경 이력 역추적용)
 
@@ -225,8 +244,10 @@
 | `mods/ai_worldgen/placement.lua`, `commands.lua`, `config.lua`, `settingtypes.txt` (M4 수정) | DEV-011 |
 | `mods/ai_worldgen/tests/test_ground.lua`, `test_grid.lua`, `test_chunk_seams.lua`, `terrain_builder.lua`, `MANUAL_TEST_M4.md` | DEV-011 |
 | `mods/ai_worldgen/tests/helpers.lua`, `run.lua`, `test_config.lua` (M4 수정) | DEV-011 |
-| `tools/testmods/ai_worldgen_selftest/terrain_scenarios.lua`, `init.lua` (M4 시나리오), `tools/run_selftest.ps1` (`-FlatMode`) | DEV-011 |
+| `tools/testmods/ai_worldgen_selftest/terrain_scenarios.lua`, `init.lua` (M4 시나리오), `tools/run_selftest.ps1` (`-FlatMode`) | DEV-011, 일부 DEV-012 수정 |
+| `mods/ai_worldgen/approach.lua`, `tests/test_approach.lua`, `tools/testmods/ai_worldgen_selftest/engine_walk.lua` | DEV-012 |
+| `mods/ai_worldgen/ground.lua`, `placement.lua`, `commands.lua`, `config.lua`, `settingtypes.txt`, `tests/test_config.lua`, `tests/MANUAL_TEST_M4.md` (진입로 수정) | DEV-012 |
 
 ---
 
-<!-- 새 작업은 인덱스 표, 상세 내역, 파일별 인덱스에 DEV-012부터 이어서 추가한다. -->
+<!-- 새 작업은 인덱스 표, 상세 내역, 파일별 인덱스에 DEV-013부터 이어서 추가한다. -->

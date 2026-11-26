@@ -87,6 +87,25 @@ function tests.invalid_enum_value_falls_back_to_default_with_warning()
     assert_true(warnings[1]:find("median, min", 1, true) ~= nil, "허용 값을 안내")
 end
 
+function tests.gate_approach_defaults_are_on_with_sixteen_cells()
+    local result, warnings = load_with({})
+    assert_equal(result.castle_gate_approach, true, "성문 진입로 기본 켜짐")
+    assert_equal(result.approach_max_length, 16, "진입로 길이 상한 기본 16")
+    assert_equal(#warnings, 0, "기본값에서는 경고 없음")
+end
+
+function tests.approach_max_length_is_clamped_and_floored()
+    local low = load_with({ ["ai_worldgen.approach_max_length"] = "1" })
+    assert_equal(low.approach_max_length, 4, "하한 4")
+    local high, warnings = load_with({ ["ai_worldgen.approach_max_length"] = "100" })
+    assert_equal(high.approach_max_length, 32, "상한 32")
+    assert_equal(#warnings, 1, "보정 경고")
+    local fractional = load_with({ ["ai_worldgen.approach_max_length"] = "9.9" })
+    assert_equal(fractional.approach_max_length, 9, "내림")
+    local off = load_with({ ["ai_worldgen.castle_gate_approach"] = "false" })
+    assert_equal(off.castle_gate_approach, false, "진입로 끄기")
+end
+
 function tests.water_ratio_is_clamped_to_zero_one()
     local result, warnings = load_with({ ["ai_worldgen.max_water_ratio"] = "3" })
     assert_equal(result.max_water_ratio, 1, "상한 1")

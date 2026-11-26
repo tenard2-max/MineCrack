@@ -274,10 +274,11 @@ end
 --   command_name : 명령어 이름 (사용법 메시지에 사용)
 --   label        : 사용자에게 보여줄 구현 이름
 --   build_castle : function(ctx, origin, opts) -> 구조물 함수 (structures.castle 과 같은 시그니처)
+--   with_gate_approach : true 면 성문 바깥 진입로(approach.lua)를 만든다. 성문 위치를 아는 기준본만 켠다. (Qwen 비교본은 그대로 둠)
 -- 지면 보정(M4, FR-5): 설정 castle_ground_adjust 가 켜져 있으면(기본) 발자국의 지면 높이를 샘플링해 성의 높이를 정하고
 -- 기초를 채운다. 경사/물/용암/미생성 지형이면 맵을 바꾸지 않고 사유를 돌려준다. 꺼져 있으면 M3 의 평지 가정이다.
 -- 한 번의 VoxelManip 에서 샘플링, 기초, 성을 모두 처리하므로 /undo_last 가 기초까지 정확히 복구한다.
-local function make_spawn_castle_command(command_name, label, build_castle)
+local function make_spawn_castle_command(command_name, label, build_castle, with_gate_approach)
     local usage = string.format("사용법: /%s [n|e|s|w]  (성문이 향할 방향, 생략하면 성문이 플레이어를 향함)",
         command_name)
 
@@ -302,10 +303,18 @@ local function make_spawn_castle_command(command_name, label, build_castle)
         local origin = placement.footprint_ahead(player_position, forward_dx, forward_dz, size, CASTLE_DISTANCE_AHEAD)
         local facing = requested_facing or placement.gate_facing_toward_player(forward_facing)
 
-        -- 읽을 영역: 지면 보정이면 지면 샘플링과 기초가 들어가도록 y 방향으로 넓힌다.
+        -- 성문 진입로: 지면 보정이 켜져 있을 때만. 성문 위치는 structures.castle_layout 에서 가져온다.
+        local gate_settings
+        if config.castle_ground_adjust and config.castle_gate_approach and with_gate_approach then
+            local layout = structures.castle_layout(size, height)
+            gate_settings = { facing = facing, gate_center = layout.gate_center, half_width = layout.gate_half_width,
+                max_length = config.approach_max_length }
+        end
+
+        -- 읽을 영역: 지면 보정이면 지면 샘플링, 기초, 진입로가 들어가도록 y 방향과 성문 방향으로 넓힌다.
         local read_min, read_max
         if config.castle_ground_adjust then
-            read_min, read_max = placement.survey_bounds(origin, size, height, config.max_slope)
+            read_min, read_max = placement.survey_bounds(origin, size, height, config.max_slope, gate_settings)
         else
             local flat_bounds = structures.castle_bounds(origin, size, height)
             read_min, read_max = flat_bounds.minp, flat_bounds.maxp
@@ -319,6 +328,7 @@ local function make_spawn_castle_command(command_name, label, build_castle)
                     max_slope = config.max_slope,
                     max_water_ratio = config.max_water_ratio,
                     reference = config.ground_reference,
+                    approach = gate_settings,
                 })
                 if not site then
                     return nil, reason -- 거부: 맵은 바뀌지 않는다
@@ -341,6 +351,13 @@ local function make_spawn_castle_command(command_name, label, build_castle)
         if built.site then
             message = message .. string.format(" (지면 y=%d 기준, 높이 편차 %d, 기초 %d 노드)",
                 built.site.plan.ground_y, built.site.plan.slope, built.site.foundation_nodes)
+            local gate_approach = built.site.approach
+            if gate_approach and gate_approach.needed then
+                message = message .. string.format(" 성문 진입로: %s 계단 %d칸 (단차 %d)",
+                    gate_approach.direction == "up" and "오르막 홈" or "내리막", gate_approach.length, gate_approach.step)
+            elseif gate_approach then
+                message = message .. " 성문 진입로: 단차가 작아 불필요"
+            end
         else
             message = message .. " (지면 보정 꺼짐: 발 높이를 바닥으로 가정)"
         end
@@ -355,8 +372,8 @@ end
 
 -- /spawn_castle      : 에이전트 기준본 (structures.castle)
 -- /spawn_castle_qwen : Qwen4-Max 구현본 (castle_qwen.castle)  -- 두 성을 나란히 비교하려고 둔다. (ORD-012)
-local command_spawn_castle = make_spawn_castle_command("spawn_castle", "기준본", structures.castle)
-local command_spawn_castle_qwen = make_spawn_castle_command("spawn_castle_qwen", "Qwen", castle_qwen.castle)
+local command_spawn_castle = make_spawn_castle_command("spawn_castle", "기준본", structures.castle, true)
+local command_spawn_castle_qwen = make_spawn_castle_command("spawn_castle_qwen", "Qwen", castle_qwen.castle, false)
 
 -- 아직 구현되지 않은 명령어는 마일스톤을 안내한다.
 local function make_not_implemented(command_name, milestone)

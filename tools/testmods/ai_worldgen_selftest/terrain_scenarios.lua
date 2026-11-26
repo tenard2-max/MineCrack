@@ -5,9 +5,11 @@
 
 local scenarios = {}
 
+local engine_walk = dofile(core.get_modpath(core.get_current_modname()) .. "/engine_walk.lua")
+
 local SCENARIO_COLUMN_SPACING = 70           -- 시나리오 지형 사이 간격 (지형 폭 61)
 local SCENARIO_FIRST_X = 160
-local SCENARIO_ROW_Z = { 0, 80 }             -- 플레이어 z (성 발자국은 z+20..z+59)
+local SCENARIO_ROW_Z = { 0, 80, 160 }             -- 플레이어 z (성 발자국은 z+20..z+59)
 local PLAYER_Y = 100
 local GROUND_TOP_Y = 99                      -- 평지 지면 높이
 local TERRAIN_HALF_WIDTH = 30                -- 지형 만드는 폭: 플레이어 x +-30
@@ -15,6 +17,7 @@ local FOOTPRINT_SIZE = 40
 local TIME_LIMIT_MS = 1000
 local TERRAIN_Y_MIN = 80
 local TERRAIN_Y_MAX = 135
+local WALK_START_DISTANCE = 12              -- 성문 바깥 몇 칸에서 걸어 출발할지
 
 --------------------------------------------------------------------------------
 -- 합성 지형
@@ -72,9 +75,9 @@ local function build_region(minp, maxp, spec)
     vm:write_to_map(true)
 end
 
---- 시나리오용 지형: 플레이어 (center_x, center_z) 앞 성 발자국을 포함하는 61 x 61 영역
+--- 시나리오용 지형: 플레이어 (center_x, center_z) 앞 성 발자국과 성문 앞 진입로 구간을 포함하는 61 x 71 영역
 local function build_terrain(center_x, center_z, spec)
-    local minp = { x = center_x - TERRAIN_HALF_WIDTH, y = TERRAIN_Y_MIN, z = center_z + 10 }
+    local minp = { x = center_x - TERRAIN_HALF_WIDTH, y = TERRAIN_Y_MIN, z = center_z }
     local maxp = { x = center_x + TERRAIN_HALF_WIDTH, y = TERRAIN_Y_MAX, z = center_z + 70 }
     build_region(minp, maxp, spec)
     return minp, maxp
@@ -166,10 +169,11 @@ local function check_built_site(env, label, center_x, center_z, spec)
         end
     end
     env.report(floating == 0, label .. ": 바닥 판 아래가 모두 채워짐 (비어 있는 칸 " .. floating .. ")")
+    return ground_y, min_x, min_z
 end
 
 --- 성공해야 하는 시나리오: 짓기 -> 검증 -> undo 로 정확히 복구
-local function run_success_scenario(env, name, center_x, center_z, spec)
+local function run_success_scenario(env, name, center_x, center_z, spec, message_word)
     local label = "지면 보정 " .. name
     local minp, maxp = build_terrain(center_x, center_z, spec)
     local before = snapshot(minp, maxp)
@@ -185,7 +189,18 @@ local function run_success_scenario(env, name, center_x, center_z, spec)
         return
     end
 
-    check_built_site(env, label, center_x, center_z, spec)
+    if message_word then
+        env.report(tostring(message):find(message_word, 1, true) ~= nil, label .. ": 메시지에 '" .. message_word .. "' 포함")
+    end
+
+    local ground_y, _, min_z = check_built_site(env, label, center_x, center_z, spec)
+    -- 성문 바깥 지면(성문 방향 s 이므로 -z 쪽)에서 마당까지 걸어서 갈 수 있어야 한다. (진입로 검증)
+    local start_z = min_z - WALK_START_DISTANCE
+    local start = { x = center_x, y = spec.height_at(center_x, start_z) + 1, z = start_z }
+    local goal = { x = center_x, y = ground_y + 1, z = min_z + 4 }
+    local reached = engine_walk.can_reach(start, goal, { min_x = center_x - TERRAIN_HALF_WIDTH,
+        max_x = center_x + TERRAIN_HALF_WIDTH, min_z = center_z, max_z = center_z + 70 })
+    env.report(reached, label .. ": 성문 바깥 지면에서 마당까지 걸어서 도달")
     env.report(not same_snapshot(before, snapshot(minp, maxp)), label .. ": 지형이 실제로 바뀜")
 
     local undo_ok = env.run_command("undo_last", "")
@@ -318,6 +333,23 @@ local function make_scenarios(center_x, center_z)
             name = "공중(지반 없음)", kind = "reject", words = { "지반", "지형" }, player_y = 125,
             spec = { height_at = flat },
         },
+        -- 성문 진입로 (ORD-016): 성문 방향 s 의 바깥은 z < min_z
+        {
+            name = "성문 앞 5칸 낮음", kind = "success", message_word = "내리막",
+            spec = { height_at = function(_, z) return z < min_z and (GROUND_TOP_Y - 5) or GROUND_TOP_Y end },
+        },
+        {
+            name = "성문 앞 6칸 높음", kind = "success", message_word = "오르막",
+            spec = { height_at = function(_, z) return z < min_z and (GROUND_TOP_Y + 6) or GROUND_TOP_Y end },
+        },
+        {
+            name = "z 방향 경사", kind = "success", message_word = "성문 진입로",
+            spec = { height_at = function(_, z) return 97 + math.floor((z - min_z) / 7) end },
+        },
+        {
+            name = "성문 앞 너무 높음", kind = "reject", words = { "성문 앞" },
+            spec = { height_at = function(_, z) return z < min_z and (GROUND_TOP_Y + 17) or GROUND_TOP_Y end },
+        },
     }
 end
 
@@ -333,7 +365,7 @@ function scenarios.run_ground_adjust(env)
             if scenario then
                 count = count + 1
                 if scenario.kind == "success" then
-                    run_success_scenario(env, scenario.name, center_x, center_z, scenario.spec)
+                    run_success_scenario(env, scenario.name, center_x, center_z, scenario.spec, scenario.message_word)
                 else
                     run_reject_scenario(env, scenario.name, center_x, center_z, scenario.spec,
                         scenario.words, scenario.player_y)
@@ -341,7 +373,7 @@ function scenarios.run_ground_adjust(env)
             end
         end
     end
-    env.report(count == 10, "지면 보정 시나리오 10종 실행")
+    env.report(count == 14, "지면 보정 시나리오 14종 실행")
 end
 
 --------------------------------------------------------------------------------

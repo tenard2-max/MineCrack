@@ -17,11 +17,14 @@ local NUMBER_SPECS = {
     max_area_nodes  = { default = 4000000, min = 1000, max = 64000000 }, -- 한 번에 다룰 영역 크기 상한
     -- 지면 보정(FR-5): 발자국 열 중 물속/물 위에 있는 열의 허용 비율. 해안선이 가장자리를 스치는 정도(5%)는 허용
     max_water_ratio = { default = 0.05, min = 0, max = 1 },
+    -- 성문 진입로(ORD-016): 길이 상한(칸). 45도 계단이라 대략 "성문 앞 단차" 만큼 필요하다.
+    approach_max_length = { default = 16, min = 4, max = 32 },
 }
 
 local BOOLEAN_SPECS = {
     enable_mapgen = { default = false },  -- 맵 생성 시 구조물 자동 배치 (M5 전까지 꺼 둠)
     castle_ground_adjust = { default = true }, -- /spawn_castle 지면 보정 (false 면 M3 의 평지 가정)
+    castle_gate_approach = { default = true }, -- 성문 바깥 진입로 자동 생성 (지면 보정이 켜져 있을 때만 의미 있음)
 }
 
 -- 문자열 선택 설정: 허용 값 목록에 없으면 기본값을 쓴다.
@@ -87,7 +90,7 @@ local function load_from(settings, warn)
     end
     -- 정수여야 하는 값은 내림 처리한다.
     for _, name in ipairs({ "region_size", "max_slope", "castle_size", "castle_height",
-            "max_clear_radius", "max_area_nodes", "seed_offset" }) do
+            "max_clear_radius", "max_area_nodes", "seed_offset", "approach_max_length" }) do
         result[name] = math.floor(result[name])
     end
     return result

@@ -10,7 +10,7 @@
 | M1 뼈대 | 완료 (`/ai_debug`, 폴백 로그, `with_voxelmanip`) |
 | M2 기하 | 완료 코드/테스트 (`geometry.lua` 전 함수, `/test_geometry`). **인게임 육안 검증 대기** |
 | M3 성곽 | 완료 코드/테스트 (`structures.castle`, `/spawn_castle`). **인게임 육안 검증 대기** (절차: `mods/ai_worldgen/tests/MANUAL_TEST_M3.md`) |
-| M4 지면 보정/청크 경계 | 완료 코드/테스트 (ground.lua, grid.lua, /spawn_castle 지면 보정). **인게임 육안 검증 대기** (절차: mods/ai_worldgen/tests/MANUAL_TEST_M4.md) |
+| M4 지면 보정/청크 경계 (+ 성문 진입로) | 완료 코드/테스트 (ground.lua, grid.lua, approach.lua, /spawn_castle 지면 보정과 진입로). **인게임 육안 검증 대기** (절차: mods/ai_worldgen/tests/MANUAL_TEST_M4.md) |
 | M5~M7 | 예정 |
 
 ## 설치와 실행 (게임에서 직접 해 보기)
@@ -45,8 +45,9 @@
 | 읽을 수 없는 구역 | 아직 생성되지 않은 지형 |
 | 기초가 너무 깊음 | 기초 깊이 > `max_slope` + 2 |
 
-설정: `castle_ground_adjust`(끄면 M3처럼 발 높이를 바닥으로 가정), `ground_reference`(median/min), `max_slope`, `max_water_ratio`.
-**한계:** 성문 바깥에 경사로를 만들지 않으므로, 성문 앞 땅과 마당 바닥의 단차가 크면 걸어 들어가기 어렵습니다(성문 방향 인자로 완만한 쪽을 고르세요). 성벽 바깥은 정리하지 않습니다.
+설정: `castle_ground_adjust`(끄면 M3처럼 발 높이를 바닥으로 가정), `ground_reference`(median/min), `max_slope`, `max_water_ratio`, `castle_gate_approach`, `approach_max_length`.
+**성문 진입로 (ORD-016)**: 성문 앞 땅과 마당 바닥의 단차가 2 이상이면 성문 바깥에 너비 7칸의 45도 계단(석재 벽돌 계단)을 자동으로 만들어 걸어 들어갈 수 있게 합니다(땅이 낮으면 내리막 홈, 높으면 오르막 홈). 길이는 단차와 같고 상한(`approach_max_length`, 기본 16)을 넘으면 사유와 함께 성 전체를 거부합니다. 진입로도 `/undo_last` 백업, 보호 구역 검사, 영역 상한에 포함됩니다. 기준본 성곽에만 적용되며 `/spawn_castle_qwen` 에는 적용하지 않습니다.
+**한계:** 성문 바깥 진입로 외의 성벽 바깥은 정리하지 않습니다.
 성곽 구성: 외벽, 코너 망루 4개, 성문, 3층 성채와 내부 나선 계단, 창, 횃불, 성가퀴. 네 방향은 하나의 좌표 변환(`transform.lua`)으로 만듭니다.
 인게임 확인 절차는 `mods/ai_worldgen/tests/MANUAL_TEST_M3.md`(성곽), `MANUAL_TEST_M4.md`(지면 보정)에 있습니다.
 
