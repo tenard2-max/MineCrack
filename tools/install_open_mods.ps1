@@ -64,6 +64,23 @@ New-Item -ItemType Directory -Force (Join-Path $LuantiRoot "games") | Out-Null
 New-Link (Join-Path $LuantiRoot "games\VoxeLibre") (Join-Path $ThirdParty "VoxeLibre")
 New-Link (Join-Path $LuantiRoot "games\minetest_game") (Join-Path $ThirdParty "minetest_game")
 
+# 1-2) 텍스처 팩 연결 (third_party/extra_textures/<이름>) 과 기본 텍스처 팩 지정
+#      메인 메뉴 > 설정 > 콘텐츠 > 텍스처 팩 선택 에서 바꿀 수 있다.
+$ExtraTextures = Join-Path $ThirdParty "extra_textures"
+if (Test-Path $ExtraTextures) {
+    New-Item -ItemType Directory -Force (Join-Path $LuantiRoot "textures") | Out-Null
+    foreach ($Pack in Get-ChildItem $ExtraTextures -Directory) {
+        New-Link (Join-Path $LuantiRoot "textures\$($Pack.Name)") $Pack.FullName
+        Write-Host "텍스처 팩 연결: $($Pack.Name)"
+    }
+    $ConfPath = Join-Path $LuantiRoot "luanti.conf"
+    $DefaultPack = Join-Path $LuantiRoot "textures\polygonia"
+    if ((Test-Path $DefaultPack) -and -not ((Test-Path $ConfPath) -and (Select-String -Path $ConfPath -Pattern "^\s*texture_path\s*=" -Quiet))) {
+        Add-Content $ConfPath "texture_path = $DefaultPack" -Encoding ASCII
+        Write-Host "기본 텍스처 팩: polygonia"
+    }
+}
+
 # 2) 모드 연결: 폴더 이름 = 모드 이름 (모드팩은 안쪽 모드 이름을 모아 둔다)
 $ModsDir = Join-Path $LuantiRoot "mods"
 New-Item -ItemType Directory -Force $ModsDir | Out-Null
