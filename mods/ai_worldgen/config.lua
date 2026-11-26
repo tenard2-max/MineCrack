@@ -1,0 +1,73 @@
+-- config.lua
+-- 설정값 (FR-10). core.settings 의 `ai_worldgen.*` 키를 읽고, 범위를 보정한다.
+-- 값은 모드 로드 시 한 번만 읽는다. 기본값은 보수적으로 둔다.
+
+local PREFIX = "ai_worldgen."
+
+-- 모든 설정의 기본값, 허용 범위(min, max)를 한 곳에 모은다.
+local NUMBER_SPECS = {
+    castle_density  = { default = 0.05, min = 0,  max = 1 },        -- 구역당 성이 생길 확률
+    region_size     = { default = 256,  min = 64, max = 4096 },     -- 결정적 배치 격자 한 변(노드)
+    max_slope       = { default = 6,    min = 0,  max = 64 },       -- 허용 높이 편차
+    seed_offset     = { default = 0,    min = -2147483647, max = 2147483647 },
+    castle_size     = { default = 40,   min = 16, max = 128 },      -- 성 가로/세로
+    castle_height   = { default = 25,   min = 12, max = 64 },       -- 성 높이
+    max_clear_radius = { default = 64,  min = 1,  max = 128 },      -- /clear_area 반경 상한
+    max_area_nodes  = { default = 4000000, min = 1000, max = 64000000 }, -- 한 번에 다룰 영역 크기 상한
+}
+
+local BOOLEAN_SPECS = {
+    enable_mapgen = { default = false },  -- 맵 생성 시 구조물 자동 배치 (M5 전까지 꺼 둠)
+}
+
+local function clamp(value, lower, upper)
+    return math.max(lower, math.min(upper, value))
+end
+
+-- 숫자 설정 하나를 읽는다. 값이 없거나 숫자가 아니면 기본값을 쓰고, 범위를 벗어나면 보정한다.
+local function read_number(name, spec, settings, warn)
+    local raw = settings:get(PREFIX .. name)
+    if raw == nil then
+        return spec.default
+    end
+    local parsed = tonumber(raw)
+    if parsed == nil then
+        warn(string.format("설정 %s%s 값 '%s' 은(는) 숫자가 아니어서 기본값 %s 을(를) 사용합니다",
+            PREFIX, name, tostring(raw), tostring(spec.default)))
+        return spec.default
+    end
+    local clamped = clamp(parsed, spec.min, spec.max)
+    if clamped ~= parsed then
+        warn(string.format("설정 %s%s 값 %s 은(는) 범위(%s~%s) 밖이라 %s 로 보정합니다",
+            PREFIX, name, tostring(parsed), tostring(spec.min), tostring(spec.max), tostring(clamped)))
+    end
+    return clamped
+end
+
+--- settings 객체(core.settings 와 같은 get/get_bool 제공)로 설정 표를 만든다.
+-- 테스트에서 가짜 settings 를 주입할 수 있도록 분리했다.
+-- warn: 경고 출력 함수 (message) -> nil
+local function load_from(settings, warn)
+    local result = {}
+    for name, spec in pairs(NUMBER_SPECS) do
+        result[name] = read_number(name, spec, settings, warn)
+    end
+    for name, spec in pairs(BOOLEAN_SPECS) do
+        result[name] = settings:get_bool(PREFIX .. name, spec.default)
+    end
+    -- 정수여야 하는 값은 내림 처리한다.
+    for _, name in ipairs({ "region_size", "max_slope", "castle_size", "castle_height",
+            "max_clear_radius", "max_area_nodes", "seed_offset" }) do
+        result[name] = math.floor(result[name])
+    end
+    return result
+end
+
+local config = load_from(core.settings, function(message)
+    core.log("warning", "[ai_worldgen] " .. message)
+end)
+
+-- 테스트에서 접근할 수 있게 노출한다. (게임 코드에서는 사용하지 않는다)
+config._load_from = load_from
+
+return config

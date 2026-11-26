@@ -1,0 +1,28 @@
+[ai_worldgen]
+
+# 맵 생성 시 구조물을 자동 배치할지 여부 (자동 배치는 M5 에서 구현됩니다)
+ai_worldgen.enable_mapgen (자동 배치 사용) bool false
+
+# 구역(region)마다 성이 생길 확률 (0~1). 기본은 보수적으로 5%.
+ai_worldgen.castle_density (성 밀도) float 0.05 0 1
+
+# 결정적 배치 격자 한 변의 크기 (노드)
+ai_worldgen.region_size (배치 구역 크기) int 256 64 4096
+
+# 구조물 배치를 허용하는 지면 높이 편차 (이보다 가파르면 후보에서 제외)
+ai_worldgen.max_slope (최대 경사) int 6 0 64
+
+# 시드 오프셋 (같은 월드 시드에서 다른 배치를 얻고 싶을 때)
+ai_worldgen.seed_offset (시드 오프셋) int 0
+
+# 성의 가로/세로 크기 (노드)
+ai_worldgen.castle_size (성 크기) int 40 16 128
+
+# 성의 높이 (노드)
+ai_worldgen.castle_height (성 높이) int 25 12 64
+
+# /clear_area 의 반경 상한 (서버 정지 방지)
+ai_worldgen.max_clear_radius (clear_area 반경 상한) int 64 1 128
+
+# 한 번의 작업으로 다룰 수 있는 영역의 최대 노드 수 (메모리 폭주 방지)
+ai_worldgen.max_area_nodes (영역 크기 상한) int 4000000 1000 64000000

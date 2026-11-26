@@ -1,0 +1,308 @@
+-- commands.lua
+-- 채팅 명령어 (FR-7)와 VoxelManip 공통 래퍼 with_voxelmanip.
+-- 모든 명령어는 server 권한이 필요하고, 내부 오류가 나도 모드 전체가 멈추지 않도록 pcall 로 감싼다.
+
+local import = type((...)) == "function" and (...) or require
+local config = import("config")
+local log = import("log")
+local nodes = import("nodes")
+local geometry = import("geometry")
+local geometry_demo = import("geometry_demo")
+
+local commands = {}
+
+local PROTECTION_SAMPLE_STEP = 16 -- 보호 구역 검사 간격(노드)
+
+-- 마지막 작업 직전 상태 1회분 (/undo_last 용)
+local last_backup = nil
+
+--------------------------------------------------------------------------------
+-- 공통 도우미
+--------------------------------------------------------------------------------
+
+local function sort_corners(p1, p2)
+    local minp = { x = math.min(p1.x, p2.x), y = math.min(p1.y, p2.y), z = math.min(p1.z, p2.z) }
+    local maxp = { x = math.max(p1.x, p2.x), y = math.max(p1.y, p2.y), z = math.max(p1.z, p2.z) }
+    return minp, maxp
+end
+
+local function box_volume(minp, maxp)
+    return (maxp.x - minp.x + 1) * (maxp.y - minp.y + 1) * (maxp.z - minp.z + 1)
+end
+
+local function copy_array(source, count)
+    local copy = {}
+    for i = 1, count do
+        copy[i] = source[i]
+    end
+    return copy
+end
+
+local function round_position(position)
+    return {
+        x = math.floor(position.x + 0.5),
+        y = math.floor(position.y + 0.5),
+        z = math.floor(position.z + 0.5),
+    }
+end
+
+-- 위치에서 결정적 난수 시드를 만든다. (같은 위치 -> 같은 결과, math.random 사용 금지)
+local function position_seed(position)
+    local mixed = position.x * 73856093 + position.y * 83492791 + position.z * 19349663 + config.seed_offset
+    return mixed % 2147483647
+end
+
+-- 영역 안에 보호 구역이 있는지 듬성듬성 표본 검사한다. (protection_bypass 권한자는 통과)
+local function is_region_protected(minp, maxp, player_name)
+    if player_name and core.check_player_privs(player_name, { protection_bypass = true }) then
+        return false
+    end
+    local function sample_axis(lower, upper)
+        local values = {}
+        for value = lower, upper, PROTECTION_SAMPLE_STEP do
+            values[#values + 1] = value
+        end
+        if values[#values] ~= upper then
+            values[#values + 1] = upper
+        end
+        return values
+    end
+    for _, x in ipairs(sample_axis(minp.x, maxp.x)) do
+        for _, y in ipairs(sample_axis(minp.y, maxp.y)) do
+            for _, z in ipairs(sample_axis(minp.z, maxp.z)) do
+                if core.is_protected({ x = x, y = y, z = z }, player_name or "") then
+                    return true
+                end
+            end
+        end
+    end
+    return false
+end
+
+--------------------------------------------------------------------------------
+-- with_voxelmanip: VoxelManip 생성 -> 버퍼 작업 -> 기록 (요건서 3.1, FR-7)
+--------------------------------------------------------------------------------
+
+--- p1~p2 영역을 읽어 build_fn(ctx) 으로 버퍼를 수정한 뒤 맵에 기록한다.
+-- 맵 생성 콜백이 아닌 곳(채팅 명령어 등)에서 쓰는 래퍼이다.
+--   * 작업 전 상태(data, param2)를 1회분 백업한다. (/undo_last)
+--   * build_fn 에서 에러가 나면 맵에는 아무것도 기록하지 않는다.
+--   * 조명은 write_to_map(true) 가 자동 계산한다. (calc_lighting 은 맵젠 VoxelManip 전용이라 쓰지 않는다)
+-- options = { player_name = 보호 구역 검사 대상, seed = 난수 시드, skip_backup = true 면 백업 생략 }
+-- 반환: true, { elapsed_ms = 숫자, emerged_min = pos, emerged_max = pos, result = build_fn 반환값 }
+--       false, 실패 이유(문자열)
+function commands.with_voxelmanip(p1, p2, build_fn, options)
+    options = options or {}
+    local minp, maxp = sort_corners(p1, p2)
+
+    local volume = box_volume(minp, maxp)
+    if volume > config.max_area_nodes then
+        return false, string.format("영역이 너무 큽니다 (%d 노드, 상한 %d)", volume, config.max_area_nodes)
+    end
+    if is_region_protected(minp, maxp, options.player_name) then
+        return false, "보호 구역이 포함되어 있어 작업할 수 없습니다"
+    end
+
+    local started_at = core.get_us_time()
+    local vm = core.get_voxel_manip(minp, maxp)
+    local emerged_min, emerged_max = vm:get_emerged_area()
+    local area = VoxelArea:new({ MinEdge = emerged_min, MaxEdge = emerged_max })
+    local count = area:getVolume()
+
+    local data = vm:get_data()
+    local param2 = vm:get_param2_data()
+
+    local ctx = {
+        area = area,
+        data = data,
+        param2 = param2,
+        ids = nodes.ids,
+        rng = PcgRandom(options.seed or position_seed(minp)),
+    }
+
+    -- 실패해도 되돌릴 수 있도록 먼저 백업한다. (성공이 확정되면 last_backup 으로 승격)
+    local backup
+    if not options.skip_backup then
+        backup = { minp = emerged_min, maxp = emerged_max, data = copy_array(data, count),
+            param2 = copy_array(param2, count) }
+    end
+
+    local ok, result = pcall(build_fn, ctx)
+    if not ok then
+        log.error("작업 중 오류, 맵은 변경되지 않았습니다: " .. tostring(result))
+        return false, "내부 오류: " .. tostring(result)
+    end
+
+    vm:set_data(ctx.data)
+    vm:set_param2_data(ctx.param2)
+    vm:write_to_map(true)
+    vm:update_liquids()
+
+    if backup then
+        last_backup = backup
+    end
+
+    local elapsed_ms = (core.get_us_time() - started_at) / 1000
+    log.debug(string.format("with_voxelmanip: %d 노드 처리, %.1f ms", count, elapsed_ms))
+    return true, { elapsed_ms = elapsed_ms, emerged_min = emerged_min, emerged_max = emerged_max, result = result }
+end
+
+--- 마지막 with_voxelmanip 작업 직전 상태로 복구한다. 반환: true, 소요 ms | false, 이유
+function commands.restore_last_backup()
+    if not last_backup then
+        return false, "되돌릴 작업이 없습니다"
+    end
+    local backup = last_backup
+    last_backup = nil -- 복구는 1회만 가능
+
+    local started_at = core.get_us_time()
+    local vm = core.get_voxel_manip(backup.minp, backup.maxp)
+    vm:set_data(backup.data)
+    vm:set_param2_data(backup.param2)
+    vm:write_to_map(true)
+    vm:update_liquids()
+    return true, (core.get_us_time() - started_at) / 1000
+end
+
+--------------------------------------------------------------------------------
+-- 명령어 구현
+--------------------------------------------------------------------------------
+
+-- 플레이어 발밑 위치(정수)를 가져온다. 콘솔 등 플레이어가 없으면 nil, 안내 문구.
+local function get_player_position(name)
+    local player = core.get_player_by_name(name)
+    if not player then
+        return nil, "플레이어만 사용할 수 있는 명령어입니다"
+    end
+    return round_position(player:get_pos())
+end
+
+local function command_ai_debug(_, param)
+    param = param:lower():match("^%s*(%S*)")
+    if param == "on" or param == "off" then
+        log.set_debug(param == "on")
+    elseif param ~= "" then
+        return false, "사용법: /ai_debug [on|off]"
+    end
+
+    local lines = { "ai_worldgen 디버그: " .. (log.debug_enabled and "켜짐" or "꺼짐") }
+    local fallbacks = nodes.get_fallback_lines()
+    if #fallbacks == 0 then
+        lines[#lines + 1] = "노드 폴백: 없음 (모든 별칭이 1순위 노드로 해석됨)"
+    else
+        lines[#lines + 1] = "노드 폴백 " .. #fallbacks .. "건:"
+        for _, line in ipairs(fallbacks) do
+            lines[#lines + 1] = "  - " .. line
+        end
+    end
+    return true, table.concat(lines, "\n")
+end
+
+local function command_clear_area(name, param)
+    local radius = tonumber(param)
+    if not radius or radius < 1 or radius ~= math.floor(radius) then
+        return false, "사용법: /clear_area <반경(1~" .. config.max_clear_radius .. ")>"
+    end
+    if radius > config.max_clear_radius then
+        return false, "반경 상한(" .. config.max_clear_radius .. ")을 넘었습니다"
+    end
+    local center, message = get_player_position(name)
+    if not center then
+        return false, message
+    end
+
+    local ok, result = commands.with_voxelmanip(
+        { x = center.x - radius, y = center.y - radius, z = center.z - radius },
+        { x = center.x + radius, y = center.y + radius, z = center.z + radius },
+        function(ctx)
+            return geometry.fill_sphere(ctx, center, radius, ctx.ids.air)
+        end,
+        { player_name = name })
+    if not ok then
+        return false, result
+    end
+    return true, string.format("반경 %d 구를 비웠습니다 (%d 노드, %.0f ms). 되돌리기: /undo_last",
+        radius, result.result, result.elapsed_ms)
+end
+
+local function command_undo_last()
+    local ok, result = commands.restore_last_backup()
+    if not ok then
+        return false, result
+    end
+    return true, string.format("마지막 작업을 되돌렸습니다 (%.0f ms)", result)
+end
+
+local function command_test_geometry(name)
+    local player_position, message = get_player_position(name)
+    if not player_position then
+        return false, message
+    end
+    -- 플레이어 앞(+x, +z 쪽)에 장면의 최소 모서리를 둔다.
+    local origin = { x = player_position.x + 2, y = player_position.y, z = player_position.z + 2 }
+    local size = geometry_demo.SIZE
+    local ok, result = commands.with_voxelmanip(
+        { x = origin.x, y = origin.y - 1, z = origin.z },
+        { x = origin.x + size.x - 1, y = origin.y + size.y - 1, z = origin.z + size.z - 1 },
+        function(ctx)
+            return geometry_demo.draw(ctx, origin)
+        end,
+        { player_name = name })
+    if not ok then
+        return false, result
+    end
+    return true, string.format(
+        "기하 시연을 (%d,%d,%d) 에서 +x 방향으로 생성했습니다 (%.0f ms). "
+        .. "왼쪽부터: 상자, 속 빈 상자, 성가퀴, 탑+나선계단, 아치, 지붕, 구. 되돌리기: /undo_last",
+        origin.x, origin.y, origin.z, result.elapsed_ms)
+end
+
+-- 아직 구현되지 않은 명령어는 마일스톤을 안내한다.
+local function make_not_implemented(command_name, milestone)
+    return function()
+        return false, string.format("/%s 는 아직 구현되지 않았습니다 (%s 예정)", command_name, milestone)
+    end
+end
+
+-- 명령어 함수를 pcall 로 감싼다: 내부 오류가 나도 서버가 멈추지 않고 사용자에게 안내한다.
+local function make_safe(command_name, handler)
+    return function(name, param)
+        local ok, success, message = pcall(handler, name, param or "")
+        if ok then
+            return success, message
+        end
+        log.error(string.format("/%s 실행 중 오류: %s", command_name, tostring(success)))
+        return false, "내부 오류가 발생했습니다. debug.txt 를 확인하세요."
+    end
+end
+
+local COMMAND_DEFINITIONS = {
+    { name = "ai_debug", params = "[on|off]", description = "ai_worldgen 디버그 로그 켜기/끄기와 상태 확인",
+        handler = command_ai_debug },
+    { name = "clear_area", params = "<반경>", description = "플레이어 중심 구 범위를 공기로 비우기",
+        handler = command_clear_area },
+    { name = "undo_last", params = "", description = "마지막 ai_worldgen 작업 직전 상태로 복구",
+        handler = command_undo_last },
+    { name = "test_geometry", params = "", description = "geometry 헬퍼 시연 장면 생성 (육안 검증용)",
+        handler = command_test_geometry },
+    { name = "spawn_castle", params = "[n|e|s|w]", description = "전방에 성곽 생성",
+        handler = make_not_implemented("spawn_castle", "M3") },
+    { name = "spawn_dungeon", params = "[층수]", description = "발밑에 다층 던전 생성",
+        handler = make_not_implemented("spawn_dungeon", "M6") },
+    { name = "spawn_village", params = "[집 수]", description = "집 n채 마을 생성",
+        handler = make_not_implemented("spawn_village", "M6") },
+}
+
+--- 모든 명령어를 등록한다. (모드 로드 시 한 번)
+function commands.register_all()
+    for _, definition in ipairs(COMMAND_DEFINITIONS) do
+        core.register_chatcommand(definition.name, {
+            params = definition.params,
+            description = definition.description,
+            privs = { server = true },
+            func = make_safe(definition.name, definition.handler),
+        })
+    end
+end
+
+return commands
