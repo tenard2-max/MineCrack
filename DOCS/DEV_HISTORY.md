@@ -26,7 +26,8 @@
 | DEV-004 | 2026-11-26 | 관리 | Q&A 로그, 개발 내역 인덱스 문서 생성 | 완료 | ORD-009, 010 | QA-007 |
 | DEV-005 | 2026-11-26 | M0 | VoxeLibre 0.93 확보, 노드 별칭 20개 검증, Git/luacheck/LICENSE, 헤드리스 셀프테스트 환경, Qwen 프롬프트 팩 (커밋 `761db49`) | 완료 | ORD-001, 002, 003, 004, 006 | - |
 | DEV-006 | 2026-11-26 | M1, M2 | 모드 뼈대(init, config, compat, nodes, log, commands), `geometry.lua` 9개 헬퍼, 단위 테스트 46건, `/test_geometry` (커밋 `f379010`) | 완료 (인게임 육안 미검증) | ORD-001, 003, 005, 006 | QA-008 |
-| DEV-007 | 2026-11-26 | M3 | 성곽 `structures.castle`, 4방향 변환 `transform.lua`, 배치 계산 `placement.lua`, `/spawn_castle`, 단위 테스트 87건, 서버 통합 테스트 100건 | 완료 (인게임 육안 미검증) | ORD-001, 002, 011 | QA-008, QA-010 |
+| DEV-007 | 2026-11-26 | M3 | 성곽 `structures.castle`(기준본), 4방향 변환 `transform.lua`, 배치 계산 `placement.lua`, `/spawn_castle`, 단위 테스트 87건, 서버 통합 테스트 100건 | 완료 (인게임 육안 미검증) | ORD-001, 002, 011 | QA-008, QA-010 |
+| DEV-008 | 2026-11-26 | M3 | Qwen4-Max 성곽 요청서 `prompts/qwen_M3_castle_request.md` 작성 (로컬 위치 + 내용, 수락 기준, 비교 방식) | 완료 (Qwen 응답 대기) | ORD-002, 012 | QA-008, QA-011 |
 
 ## 상세 내역
 
@@ -121,7 +122,19 @@
   - 헤드리스 서버 통합 테스트 **100건 통과**(실패 0). 성곽 생성 약 20~33ms(한도 1초). 모든 방향에서 횃불 24개가 벽에 접하고 계단이 성채 쪽으로 오름을 엔진 함수로 확인.
   - 걸어서 지붕까지 오르기: 4방향 x 기본 크기, 그리고 최소(32x20)/홀수/대형(64x45) 크기에서 BFS로 검증. 계단 제거, 성문 막기 음성 대조군 통과.
   - **미검증:** 인게임 육안 확인(모양, 횃불 조명, 문 개폐, 취향), 지면이 평지가 아닌 곳 (M4), Luanti 5.9 실기.
-- **남은 이슈:** `prompts/qwen_M3_castle_request.md`(이번 작업이 만들지 않은 파일, ORD-012 언급)가 워크스페이스에 있으며 커밋에서 제외함. 사용자 확인 필요.
+- **후속 정정:** 이 구현은 작업 도중 사용자의 ORD-012(성곽은 Qwen에 요청)로 방식이 바뀌어 **비교용 기준본**이 되었다. 요청서 `prompts/qwen_M3_castle_request.md`는 ORD-012의 정식 산출물이며 DEV-008에서 관리한다.
+
+### DEV-008 — Qwen4-Max 성곽 요청서 작성
+
+- **마일스톤:** M3 (방식 변경) / **관련:** ORD-012, ORD-002, QA-008, QA-011
+- **내용:**
+  - 사용자 지시에 따라 성곽을 Qwen4-Max에 요청하기 위한 자급자족형 요청서 `prompts/qwen_M3_castle_request.md`를 작성. Qwen은 로컬 파일을 볼 수 없으므로 필요한 위치와 내용을 문서에 모두 담음.
+  - 구성: (1) 사용 방법 (2) 로컬 위치 표 (3) 붙여넣기용 프롬프트: 규칙, 환경, `ctx`, 노드 별칭, `geometry` API, `transform` API, 좌표 규약, 성곽 사양 12항목, 수락 기준 A1~A7, 응답 형식 (4) 기준본과의 비교 방식 (5) 적용 절차 (6) 오류 환류 프롬프트 (7) 알려진 불확실성.
+  - 좌표 규약은 기존 구현과 일치시킴: `origin` = 발자국 최소 모서리(x, z), `origin.y` = 플레이어 발 높이, 성문은 표준 방향에서 남쪽(-z), 회전은 `transform.rotate_cell`.
+  - 에이전트 기준본(`structures.lua`)은 Qwen에게 보여주지 않도록 문서에 명시 (독립 비교).
+- **변경 파일:** `prompts/qwen_M3_castle_request.md` (신규)
+- **검증:** 문서 내용의 `geometry`/`transform` 시그니처와 좌표 규약을 당시 코드와 대조. Qwen 응답이 없어 요청서의 실효성은 **미검증**.
+- **대기:** 사용자가 Qwen 응답 코드를 `mods/ai_worldgen/castle_qwen.lua`로 저장하면 (QA-011) 단위 테스트 연결, 구현 선택 설정 추가, 기준본과 비교를 진행한다.
 
 ## 파일별 인덱스 (변경 이력 역추적용)
 
@@ -141,9 +154,11 @@
 | `mods/ai_worldgen/structures.lua`, `transform.lua`, `placement.lua` | DEV-007 |
 | `mods/ai_worldgen/tests/test_structures.lua`, `test_transform.lua`, `test_placement.lua`, `walk.lua`, `MANUAL_TEST_M3.md` | DEV-007 |
 | `mods/ai_worldgen/geometry.lua`, `commands.lua`, `config.lua`, `settingtypes.txt` (M3 수정) | DEV-007 |
+| `prompts/qwen_M3_castle_request.md` | DEV-008 |
+| `mods/ai_worldgen/castle_qwen.lua` | (Qwen 응답 수신 후 생성 예정, QA-011) |
 | `tools/testmods/ai_worldgen_selftest/init.lua` (M3 검증 추가) | DEV-007 |
 | `mods/ai_worldgen/LICENSE`, `CREDITS.md` | DEV-005 |
 
 ---
 
-<!-- 새 작업은 인덱스 표, 상세 내역, 파일별 인덱스에 DEV-008부터 이어서 추가한다. -->
+<!-- 새 작업은 인덱스 표, 상세 내역, 파일별 인덱스에 DEV-009부터 이어서 추가한다. -->

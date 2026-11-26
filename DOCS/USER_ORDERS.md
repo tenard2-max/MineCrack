@@ -32,7 +32,7 @@
 | ID | 일시 | 구분 | 오더 요지 | 상태 | 결과 요지 |
 | --- | --- | --- | --- | --- | --- |
 | ORD-001 | 2026-11-26 | 방향 | 요건서 기반, 오픈소스/오픈 리소스 최대 활용 | 진행중 | M0~M3 완료 (M3는 인게임 육안 미검증), M4 이후 대기 |
-| ORD-002 | 2026-11-26 | 연계 | Qwen4-Max 채팅 연계 | 진행중 | `prompts/` 컨텍스트 팩과 요청 템플릿 제공. M3 성곽은 사용자 지시로 에이전트가 직접 작성 (QA-008), Qwen 활용은 이후 단계에서 재검토 |
+| ORD-002 | 2026-11-26 | 연계 | Qwen4-Max 채팅 연계 | 진행중 | `prompts/` 컨텍스트 팩, 요청 템플릿, M3 성곽 Qwen 요청서 제공. Qwen 응답 코드 수신 대기 (ORD-012, QA-011) |
 | ORD-003 | 2026-11-26 | 범위 | 1차 범위 M0~M2 후 보고 | 완료 (육안 미검증) | 단위 테스트 46건, luacheck 0건, 서버 통합 테스트 18건 통과 |
 | ORD-004 | 2026-11-26 | 환경 | 개발 도구 설치는 에이전트가 진행 | 완료 | Luanti 5.18.0, Lua 5.4, VoxeLibre 0.93, luacheck, Git 준비 |
 | ORD-005 | 2026-11-26 | 결정 | 최소 지원 버전 Luanti 5.9 이상 | 완료 | `compat.lua`가 콜백 시그니처 차이 흡수 (5.18.0에서 검증, 5.9 실기 미검증) |
@@ -41,7 +41,8 @@
 | ORD-008 | 2026-11-26 | 관리 | 모든 오더를 한 MD 파일에 누적, 결과도 같이 표시 | 완료 | 본 문서로 통합 (별도 DEV_LOG 폐지) |
 | ORD-009 | 2026-11-26 | 관리 | 질문과 답변도 MD 파일에 기록 | 완료 | `DOCS/QA_LOG.md` 생성, QA-001~007 소급 기록 |
 | ORD-010 | 2026-11-26 | 관리 | 인덱스용 개발 내역을 별도 개발내역 MD로 기록 | 완료 | `DOCS/DEV_HISTORY.md` 생성, DEV-001~006 기록 |
-| ORD-011 | 2026-11-26 | 진행 | "다음단계 진행해" → M3 성곽(FR-4) 진행, 성곽 알고리즘은 에이전트가 직접 작성 | 완료 (인게임 육안 미검증) | `structures.castle` + `/spawn_castle [n\|e\|s\|w]`. 단위 테스트 87건, 서버 통합 테스트 100건, luacheck 0건 통과 (DEV-007) |
+| ORD-011 | 2026-11-26 | 진행 | "다음단계 진행해" → M3 성곽(FR-4) 진행 | 완료 (인게임 육안 미검증) | 에이전트가 `structures.castle` + `/spawn_castle [n\|e\|s\|w]` 구현. 이후 ORD-012로 이 구현은 **비교용 기준본**이 됨. 단위 테스트 87건, 서버 통합 테스트 100건, luacheck 0건 통과 (DEV-007) |
+| ORD-012 | 2026-11-26 | 변경 | 성곽을 Qwen4-Max에 요청하는 방식으로 한다. 큐웬에 해당 로컬 위치와 내용을 MD 문서로 만들어 준다. | 진행중 | Qwen 요청서 `prompts/qwen_M3_castle_request.md` 작성 완료. Qwen 응답(`castle_qwen.lua`) 수신 후 기준본과 비교 예정 (DEV-008) |
 
 ## 오더 상세 (요청 + 개발 결과)
 
@@ -63,7 +64,7 @@
 - **요청:** 신규 모델 Qwen4-Max의 채팅 기능과 연계한다 (요건서 4장 워크플로우).
 - **개발 결과:**
   - 연계용 자료 준비 완료: `prompts/context_pack.md`(컨텍스트 팩), `prompts/feature_request_template.md`(기능 요청 템플릿) (DEV-005).
-  - 아직 실제로 Qwen4-Max에서 코드를 받아 적용한 사례는 없음. M3 성곽 알고리즘은 사용자 지시("다음단계 진행해", ORD-011)에 따라 에이전트가 직접 작성했다 (QA-008 해소, DEV-007). Qwen 연계는 이후 단계에서 재검토.
+  - ORD-012에 따라 M3 성곽 Qwen 요청서 `prompts/qwen_M3_castle_request.md`를 작성함 (DEV-008). 실제 Qwen 응답 코드는 아직 받지 못함 (QA-011).
 - **변경 파일:** `prompts/context_pack.md`, `prompts/feature_request_template.md`
 
 ### ORD-003 — 1차 범위 M0~M2 (완료, 인게임 육안 미검증)
@@ -131,7 +132,9 @@
 
 ### ORD-011 — 다음단계 진행: M3 성곽 (완료, 인게임 육안 미검증)
 
-- **요청:** "다음단계 진행해" (2026-11-26). M3(성곽, 요건서 FR-4)를 진행한다. 성곽 알고리즘은 Qwen에 요청하지 않고 에이전트가 직접 작성한다 (QA-008 해소). 범위는 M3만이며 M4(지면 보정, 청크 경계)는 하지 않는다.
+> ORD-012로 성곽 작성 방식이 "Qwen4-Max 요청"으로 변경되었다. 아래 구현은 **에이전트 작성 기준본**으로 유지하며, Qwen 구현본과 같은 수락 기준으로 비교한다.
+
+- **요청:** "다음단계 진행해" (2026-11-26). M3(성곽, 요건서 FR-4)를 진행한다. (진행 시점에는 성곽 알고리즘을 에이전트가 직접 작성하는 것으로 처리했으나, 직후 ORD-012로 Qwen 요청 방식으로 변경됨.) 범위는 M3만이며 M4(지면 보정, 청크 경계)는 하지 않는다.
 - **개발 결과:** (DEV-007)
   - `structures.castle(ctx, origin, opts)`: 버퍼만 다루는 순수 함수. 기본 40x40x25(설정 가능), 외벽, 코너 망루 4개, 아치 성문, 3층 성채, 내부 나선 계단, 창, 횃불, 성가퀴. 범위 `{minp, maxp}`와 상세 정보를 반환.
   - 네 방향(N/E/S/W)은 청사진 하나와 좌표 변환 함수 하나(`transform.lua`)로 처리. 계단, 횃불, 문의 `param2`도 같이 회전.
@@ -143,6 +146,17 @@
 - **요건서와 다르게 구현한 부분:** DEC-009(크기 하한 상향), DEC-011(배치 규칙), DEC-012(평지 가정).
 - **변경 파일:** `mods/ai_worldgen/{structures,transform,placement}.lua`(신규), `geometry.lua`, `commands.lua`, `config.lua`, `settingtypes.txt`, `tests/{test_structures,test_transform,test_placement,walk,MANUAL_TEST_M3.md}`(신규), `tests/{helpers,run,test_geometry}.lua`, `tools/testmods/ai_worldgen_selftest/init.lua`, `README.md` (상세는 `DEV_HISTORY.md`)
 
+### ORD-012 — 성곽은 Qwen4-Max에 요청 (진행중)
+
+- **요청:** "성곽을 Qwen4-Max에 요청하는 방식으로 하자. 큐웬에 해당 로컬 위치와 내용을 MD 문서로 만들어줘." (2026-11-26)
+- **개발 결과:** (DEV-008)
+  - Qwen이 로컬 파일에 접근할 수 없으므로, 필요한 위치와 내용을 담은 자급자족형 요청서 `prompts/qwen_M3_castle_request.md`를 작성함. 구성: 사용 방법, 로컬 위치 표, 붙여넣기용 프롬프트(규칙, `geometry`/`transform` API, 노드 별칭, 좌표 규약, 성곽 사양, 수락 기준 A1~A7, 응답 형식), 비교 방식, 적용 절차, 오류 환류 프롬프트, 불확실성 표.
+  - 에이전트의 기존 구현(`structures.lua`)은 Qwen에게 보여주지 않고 **독립 비교용 기준본**으로 유지함. 두 구현은 같은 시그니처, 같은 좌표 규약, 같은 수락 기준을 사용.
+  - 산출물 파일명 약속: Qwen 구현본은 `mods/ai_worldgen/castle_qwen.lua` (`castle.castle(ctx, origin, opts)`).
+  - **대기:** 사용자가 Qwen에서 코드를 받아 `castle_qwen.lua`로 저장하면, 같은 단위 테스트에 연결하고 구현 선택 설정을 추가해 비교한다 (QA-011).
+- **변경 파일:** `prompts/qwen_M3_castle_request.md` (신규)
+- **검증:** 요청서의 `geometry`/`transform` API와 좌표 규약은 현재 코드(`geometry.lua`, `transform.lua`, `structures.lua` 헤더)와 대조해 작성. Qwen 응답은 아직 없음 (**미검증**).
+
 ## 마일스톤 현황 (요건서 9장)
 
 | 단계 | 내용 | 상태 | 관련 오더 |
@@ -150,7 +164,7 @@
 | M0 환경 | Luanti/VoxeLibre 설치, Git, luacheck, 노드명 확정 | 완료 (DEV-005) | ORD-003, ORD-004 |
 | M1 뼈대 | mod.conf, init, config, compat, nodes, commands 스켈레톤 | 완료 (DEV-006) | ORD-003, ORD-006 |
 | M2 기하 | geometry.lua 전 함수, 단위 테스트, `/test_geometry` | 완료, 인게임 육안 미검증 (DEV-006) | ORD-003 |
-| M3 성곽 | structures.castle + `/spawn_castle` | 완료, 인게임 육안 미검증 (DEV-007) | ORD-011 |
+| M3 성곽 | structures.castle + `/spawn_castle` | 기준본 완료(DEV-007), 인게임 육안 미검증. Qwen 구현본 대기 (ORD-012) | ORD-011, ORD-012 |
 | M4 지면/경계 | placement.lua(지면 보정), 청크 경계 | 대기 (`placement.lua`, `transform.lua`의 회전은 M3에서 선행 구현) | - |
 | M5 자동 배치 | mapgen.lua, 시드 재현성 | 대기 | - |
 | M6 던전/마을 | FR-8, FR-9 | 대기 | - |
@@ -193,13 +207,17 @@
 | 지형 자체 생성(P2) 여부 | 미결 | 기본은 구조물 후처리 집중 |
 | 최소 지원 버전 | **결정: 5.9 이상** | ORD-005 |
 | `DOC`/`DOCS` 폴더 통합 | 미결 | ORD-007, QA-007 |
-| M3 성곽 알고리즘 작성 주체 | **결정: 에이전트 직접 작성** | ORD-011, QA-008 |
+| M3 성곽 알고리즘 작성 주체 | **결정: Qwen4-Max에 요청** (에이전트 구현은 비교용 기준본) | ORD-012, QA-008 |
+| Qwen 응답 코드 (`castle_qwen.lua`) | 수신 대기 | QA-011, 요청서: `prompts/qwen_M3_castle_request.md` |
+| 기준본 vs Qwen 구현 중 `/spawn_castle` 기본값 | 미결 | Qwen 코드 수신 후 비교, 인게임 확인 뒤 사용자 결정 |
 | 인게임 육안 검증 (`/test_geometry`, 나선 계단 보행) | 사용자 확인 대기 | QA-009 |
 | 인게임 육안 검증 (`/spawn_castle`, 4방향, 횃불/문/계단 모양) | 사용자 확인 대기 | QA-010, `tests/MANUAL_TEST_M3.md` |
-| `prompts/qwen_M3_castle_request.md` (ORD-012를 가리키는 Qwen 요청서) | 정리 필요 | 이번 작업에서 만든 파일이 아니고 ORD-011(직접 작성)과 충돌. Git 커밋에서 제외하고 사용자 확인 대기 |
+| `prompts/qwen_M3_castle_request.md` (Qwen 요청서) | 유지 (ORD-012 산출물) | 오더 ORD-012에 따라 작성한 정식 문서. 충돌 아님 |
 | 5.9 실기 검증 | 미검증 | 5.18.0에서만 실행 검증 |
 | `DOCS/` Git 커밋 | 완료 | M3 커밋에 포함 (ORD-011) |
 
 ---
 
-<!-- 새 오더는 "전체 현황 요약" 표와 "오더 상세" 섹션 양쪽에 ORD-012부터 이어서 추가한다. -->
+---
+
+<!-- 새 오더는 "전체 현황 요약" 표와 "오더 상세" 섹션 양쪽에 ORD-013부터 이어서 추가한다. -->
