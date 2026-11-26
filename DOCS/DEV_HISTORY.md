@@ -32,6 +32,7 @@
 | DEV-010 | 2026-11-26 | M3 | 기본 성곽 구현 결정: 기준본 채택, Qwen 구현은 비교 기록으로 보관. Qwen 연계 교훈 정리 | 완료 | ORD-014 | QA-012 |
 | DEV-011 | 2026-11-26 | M4 | 지면 보정(`ground.lua`, `placement.level_site`, `terrain.lua`, `/spawn_castle` 지면 보정), 결정적 배치 격자 `grid.lua`, 청크 조각 합성 증명, 서버 합성 지형 시나리오 | 완료 (인게임 육안 미검증) | ORD-015 | QA-013, QA-014 |
 | DEV-012 | 2026-11-26 | M4 보완 | 성문 진입로(`approach.lua`, `placement.level_site` 연동, 설정 `castle_gate_approach`, `approach_max_length`), 서버 BFS 도달성 시나리오 | 완료 (인게임 육안 미검증) | ORD-016 | QA-014 |
+| DEV-013 | 2026-11-26 | 방향 전환 | 오픈소스 모드 10개와 의존 모드, Minetest Game 설치, 시작 시 고르는 월드 2개 (`tools/install_open_mods.ps1`). 새 모드 코드 없음 | 완료 (서버 로드 확인, 인게임 육안 미검증) | ORD-017, ORD-018 | QA-015 |
 
 ## 상세 내역
 
@@ -213,6 +214,17 @@
   - 헤드리스 서버 통합 테스트 **210건 통과**(실패 0), `-FlatMode` **111건 통과**.
   - **미검증:** 인게임 육안 확인(실제 자연 지형, 계단 모양, 정말로 걸어 들어가기), Luanti 5.9 실기. 절차: `MANUAL_TEST_M4.md` 2-1.
 - **남은 이슈:** 진입로 길이 상한(기본 16) 때문에 아주 가파른 지형 앞 성문은 거부됨(성문 방향 인자로 회피 가능). 진입로 바깥(옆 칸)의 나무와 지형은 정리하지 않음.
+
+### DEV-013 — 오픈소스 모드 10개 설치와 시작 시 월드 선택 (ORD-017, ORD-018)
+
+- **마일스톤:** 방향 전환 / **작업 주체:** 메인 에이전트 / **커밋:** `chore: 오픈소스 모드 설치 스크립트와 문서`
+- **오더/질문:** ORD-017, ORD-018, QA-015 / DEC-031 ~ DEC-034
+- **내용:**
+  - ContentDB 에서 후보 10개(towns, mg_villages, exploration_catholic_church, nativevillages, ruined_structures, simple_ruins, more_structures, villages_mtg, basic_houses, castle)와 의존 모드를 내려받아 `third_party/extra_mods` 에 풀었다(Git 제외). 의존 모드: living_villages, mcl_decor, handle_schematics, FaceDeer 성 모드 12종(anvil, castle_*, crafting_bench, orbs_of_time, ropes), unifieddyes, people, mobs(TenPlus1), dungeon_loot_chests, lootchest_modpack, magic_materials. 게임 Minetest Game 은 GitHub 에서 `git clone --depth 1`.
+  - `tools/install_open_mods.ps1`: 위 자료를 Luanti 사용자 폴더의 `games/`, `mods/` 에 정션으로 연결하고 월드 2개 생성. 새 모드 코드는 없다.
+  - 월드: `Castle_VoxeLibre`(VoxeLibre + towns, living_villages, mcl_decor, handle_schematics, mg_villages, basic_houses, exploration_catholic_church, ai_worldgen), `Castle_MTG`(Minetest Game + 나머지 `default` 요구 모드 전부).
+- **검증:** 헤드리스 서버로 두 월드를 각각 약 75초 구동해 Lua 오류 없이 `listening` 까지 도달함을 로그로 확인(deprecated 경고만 있음). **미검증:** 인게임에서 각 모드의 구조물이 실제로 생성되는지, 구조물끼리 겹치는지, 호환성 세부(노드 이름 차이).
+- **한계:** 10개 중 5개 이상이 `default` 를 요구해 VoxeLibre 에서는 쓸 수 없어 월드를 2개로 분리. simple_ruins 는 AGPL, 미디어 라이선스 혼재(CREDITS.md). winget 으로 Luanti 를 업데이트하면 포터블 폴더가 바뀔 수 있어 스크립트를 다시 실행해야 한다.
 
 ## 파일별 인덱스 (변경 이력 역추적용)
 
