@@ -26,6 +26,7 @@
 | philipbenr/castle (+ FaceDeer 성 모드 12종, unifieddyes) | 성 건축용 블록 | LGPL-2.1 (castle), MIT, GPL-3.0 (anvil), GPL-2.0 (unifieddyes) | Minetest Game |
 | Lokrates/polygonia (텍스처 팩) | 블렌더로 만든 256px 텍스처(일부 512px 이상), `mcl_` 이미지 113장 | CC-BY-SA-4.0 / CC-BY-SA-4.0 | 양쪽 |
 | QBSteve/voxelibre_shader_preset_port | VoxeLibre 셰이더 프리셋(그림자, 체적광, 노출, 채도)을 다른 게임에서 켬 | MIT / MIT | Minetest Game |
+| Alecia Shepherd, `mcl_sounds_cloth.1.ogg` (VoxeLibre 에 포함, SnowSong 사운드 팩) | `mcl_decor` 의 비상업(CC BY-NC) 커튼 소리를 대체 (DOCS/LICENSES.md 7-1) | CC BY-SA 4.0 | VoxeLibre |
 | Minetest Game | `default` 등 기본 게임 | LGPL-2.1 / CC-BY-SA-3.0 (혼재) | - |
 
 ## 참조만 하고 번들하지 않는 자원

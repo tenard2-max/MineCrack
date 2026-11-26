@@ -65,7 +65,7 @@ ContentDB의 라이선스는 작성자가 직접 적은 값입니다. 설치된 
 | 모드 | 코드 / 미디어 (ContentDB) | 확인 | 개인 | 상업 | 주의 |
 |---|---|---|---|---|---|
 | living_villages (tbook) | GPL-3.0 / GPL-3.0 | `LICENSE` GPLv3, `LICENSE-media.md` | ✅ | ✅ | towns와 같음 |
-| **mcl_decor** (EmoryNB) | GPL-3.0 이상 / CC BY-SA 4.0 | **README: 커튼 소리 1개가 CC BY-NC 4.0** | ✅ | ❌ (이 소리 때문) | 상업 시 모드를 빼거나 `sounds/mcl_decor_curtain.ogg` 삭제와 교체. 냉장고 소리는 CC BY 4.0 (표기 필요) |
+| **mcl_decor** (EmoryNB) | GPL-3.0 이상 / CC BY-SA 4.0 | README: 커튼 소리 1개가 CC BY-NC 4.0 → **CC BY-SA 4.0 소리로 교체함 (7-1)** | ✅ | ✅ (교체 후) | 교체한 소리와 냉장고 소리(CC BY 4.0)의 출처 표기 필요. 교체 전 원본 파일을 쓰면 ❌ |
 | handle_schematics (Sokomine) | GPL-3.0 / GPL-3.0 | `README`: 코드 GPLv3, 미디어 CC BY-SA 3.0 | ✅ | ✅ | 배포 시 소스 공개, 미디어 출처 표기 |
 | anvil (FaceDeer) | GPL-3.0 / GPL-3.0 | `LICENSE` GPLv3 | ✅ | ✅ | 배포 시 소스 공개 |
 | castle_farming, castle_gates, castle_lighting, castle_masonry, castle_shields, castle_tapestries, castle_weapons, crafting_bench, orbs_of_time, ropes (FaceDeer) | MIT / MIT | 각 `LICENSE` MIT | ✅ | ✅ | 일부 하위 폴더 미디어는 CC BY 3.0 또는 CC0 (castle_farming, castle_weapons, orbs_of_time) → 출처 표기 |
@@ -105,7 +105,39 @@ ContentDB의 라이선스는 작성자가 직접 적은 값입니다. 설치된 
 6. 게임 이름, 로고는 "마인크래프트"와 혼동되지 않게 하고, VoxeLibre라는 출처를 밝힌다.
 7. `castle_qwen.lua`와 `/spawn_castle_qwen` 명령은 상업 배포에서 제외한다.
 
-## 7. 이 조사의 한계
+## 7. 조치 기록과 추후 검토 목록 (ORD-023)
+
+### 7-1. 조치: mcl_decor의 비상업(CC BY-NC) 커튼 소리 교체 (완료, 2026-11-26)
+
+| 항목 | 내용 |
+|---|---|
+| 문제 | `mcl_decor/sounds/mcl_decor_curtain.ogg` 가 Mr_Alden의 소리(Freesound 365700)를 쓴 **CC BY-NC 4.0** 파일 |
+| 대체 | VoxeLibre에 들어 있는 `mcl_sounds_cloth.1.ogg` (Alecia Shepherd, SnowSong 사운드 팩, OpenGameArt, **CC BY-SA 4.0**) |
+| 방법 | 새 모드 코드 없이 **같은 이름의 파일만 교체**. 원본은 `third_party/extra_mods/_zips` 의 내려받은 압축 파일에 그대로 남아 있음 |
+| 재현 | `tools/install_open_mods.ps1` 가 원본(SHA256 `D6306CC6…F9460`)을 감지하면 자동으로 다시 교체. 교체본 SHA256 `5DD169CA…AE934` |
+| 교체 후 상업 이용 | ✅ 이 파일 때문에 막히는 부분은 없어짐. 대신 **Alecia Shepherd (CC BY-SA 4.0) 출처 표기와 같은 조건 공유**가 필요 (`CREDITS.md` 에 기록) |
+| 소리 차이 | 커튼 소리가 천 문지르는 소리(약 9KB)로 바뀜. 길이와 느낌은 다름. 마음에 들지 않으면 다른 CC0 소리로 바꾸기만 하면 됨 |
+| 의도적으로 그대로 둔 것 | 냉장고 열림, 닫힘 소리는 CC BY 4.0이라 상업 이용 가능 (출처 표기 필요). `mcl_decor`의 다른 이미지와 소리는 BY-SA/BY |
+
+이 교체는 **라이선스 조건을 맞추는 조치**입니다. 이 교체본과 모드를 함께 배포하면 해당 소리에는 출처 표기가 따라붙습니다. "퉁치기"로 문제를 없앤 것이 아니라, 비상업 조건을 상업 이용 가능한 조건의 파일로 바꾼 것입니다.
+
+### 7-2. 나중에 추가로 검토할 항목
+
+| # | 항목 | 해야 할 일 | 필요한 시점 |
+|---|---|---|---|
+| 1 | `mg_villages` 라이선스 파일 없음 | 작성자 저장소에서 `LICENSE`와 스키매틱 출처 확인. 필요하면 대체 모드로 교체 | 상업 배포 전 |
+| 2 | `basic_houses` README에 라이선스 없음 | 저장소에서 확인 | 상업 배포 전 |
+| 3 | `unifieddyes` GPL-2.0(ContentDB) 대 LGPL-2(저장소) | 어느 쪽이 맞는지 확인. GPL-2.0 전용이면 GPLv3와 결합 문제 검토 | 배포 전 |
+| 4 | `magic_materials` README에 라이선스 문단 없음 | 저장소 확인 | 상업 배포 전 |
+| 5 | `exploration_catholic_church` CC-BY-4.0(ContentDB) 대 MIT(저장소) | 작성자에게 확인하거나 더 엄격한 CC BY 4.0 기준 유지 | 배포 전 |
+| 6 | Polygonia 안의 타 모드용 이미지 출처 | 개별 원본 확인. 문제 이미지는 제외 | 상업 배포 전 |
+| 7 | VoxeLibre 음악 (Jordach 주크박스 음악) 라이선스 | `CREDITS.md`와 원 저장소 확인 | 상업 배포 전 |
+| 8 | 번들 글꼴 3종과 `.lua` 주석에만 적힌 라이선스 | 내용 확인 | 배포 전 |
+| 9 | `castle_qwen.lua` 등 Qwen 생성물 | 모델 이용 약관 확인 또는 제거 (DEC-019) | 상업 배포 전 |
+| 10 | 마인크래프트와의 유사성 (이름, 로고, 화면 구성) | 상표/트레이드 드레스 검토. 필요하면 전문가 상담 | 상업 배포 전 |
+| 11 | 이 문서 전체 | 변호사나 라이선스 전문가 검토 | 상업 서비스 결정 시 |
+
+## 8. 이 조사의 한계
 
 - 조사 방법: ContentDB API로 라이선스 표기를 받고, 설치된 모드 폴더의 `LICENSE`, `README` 등 텍스트 문서를 자동으로 검색했습니다. "비상업", "BY-NC", "All rights reserved" 같은 표현이 있는지 모든 텍스트 문서에서 찾았습니다. 그 결과 위 `mcl_decor` 한 곳만 비상업 조건이 확인됐습니다.
 - **텍스처, 소리 파일 자체의 개별 출처는 전부 확인하지 못했습니다.** 문서에 적히지 않은 파일은 알 수 없습니다. Polygonia와 VoxeLibre 전체 미디어, Jordach의 음악이 해당됩니다.

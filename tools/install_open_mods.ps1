@@ -136,6 +136,19 @@ foreach ($Package in Get-ChildItem $ExtraMods -Directory | Where-Object { $_.Nam
         }
     }
 }
+# 2-1) 라이선스 대체: mcl_decor 의 커튼 소리는 CC BY-NC 4.0(비상업 전용)이라
+#      VoxeLibre 에 들어 있는 천 소리(mcl_sounds_cloth.1.ogg, CC BY-SA 4.0, Alecia Shepherd)로 바꾼다.
+#      원본 파일(SHA256 이 일치할 때만)을 다시 받았을 때도 자동으로 바꿔 준다. (DOCS/LICENSES.md 7장, DEC-036)
+$CurtainSound = Join-Path $ExtraMods "EmoryNB__mcl_decor\mcl_decor\sounds\mcl_decor_curtain.ogg"
+$ClothSound = Join-Path $ThirdParty "VoxeLibre\mods\CORE\mcl_sounds\sounds\mcl_sounds_cloth.1.ogg"
+$NcSoundHash = "D6306CC67367BB889D6E62AEC7DEE815702AB7741BD5CFB25B1ECCF24BFF9460"
+if ((Test-Path $CurtainSound) -and (Test-Path $ClothSound)) {
+    if ((Get-FileHash $CurtainSound -Algorithm SHA256).Hash -eq $NcSoundHash) {
+        Copy-Item $ClothSound $CurtainSound -Force
+        Write-Host "비상업(CC BY-NC) 커튼 소리를 CC BY-SA 4.0 천 소리로 교체했습니다."
+    }
+}
+
 New-Link (Join-Path $ModsDir "ai_worldgen") (Join-Path $ProjectRoot "mods\ai_worldgen")
 Write-Host ("연결한 모드 이름: " + (($AllModNames | Sort-Object -Unique) -join ", "))
 
