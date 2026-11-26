@@ -43,7 +43,8 @@
 | ORD-010 | 2026-11-26 | 관리 | 인덱스용 개발 내역을 별도 개발내역 MD로 기록 | 완료 | `DOCS/DEV_HISTORY.md` 생성, DEV-001~006 기록 |
 | ORD-011 | 2026-11-26 | 진행 | "다음단계 진행해" → M3 성곽(FR-4) 진행 | 완료 (인게임 육안 미검증) | 에이전트가 `structures.castle` + `/spawn_castle [n\|e\|s\|w]` 구현. 이후 ORD-012로 이 구현은 **비교용 기준본**이 됨. 단위 테스트 87건, 서버 통합 테스트 100건, luacheck 0건 통과 (DEV-007) |
 | ORD-012 | 2026-11-26 | 변경 | 성곽을 Qwen4-Max에 요청하는 방식으로 한다. 큐웬에 해당 로컬 위치와 내용을 MD 문서로 만들어 준다. | 완료 | Qwen 요청서 `prompts/qwen_M3_castle_request.md` 작성, Qwen 응답 수신 완료 (DEV-008, DEV-009) |
-| ORD-013 | 2026-11-26 | 검토/선택 | Qwen이 만든 `Qwen_lua_20261126_utm8x56zv.lua`(prompts 폴더)를 검토하고, 두 구현을 모두 보여준다. 사용자가 고른다. | 진행중 (사용자 선택 대기) | Qwen 원본은 실행 시 항상 에러. 크래시 1줄 수정본은 A1,A2,A4,A6,A7 통과, A3,A5,B1,B2 실패. 기준본은 전 항목 통과. `/spawn_castle`, `/spawn_castle_qwen`으로 비교 가능 (DEV-009) |
+| ORD-014 | 2026-11-26 | 결정 | "1로 가자" → 기본 성곽 구현으로 **기준본(에이전트 구현)을 유지**한다. Qwen 구현은 비교 기록으로만 보관한다. (QA-012 답변) | 완료 | `/spawn_castle`은 기준본 그대로. Qwen 파일과 `/spawn_castle_qwen`은 비교용으로 보관 (DEC-019, DEV-010) |
+| ORD-013 | 2026-11-26 | 검토/선택 | Qwen이 만든 `Qwen_lua_20261126_utm8x56zv.lua`(prompts 폴더)를 검토하고, 두 구현을 모두 보여준다. 사용자가 고른다. | 완료 (ORD-014로 기준본 선택) | Qwen 원본은 실행 시 항상 에러. 크래시 1줄 수정본은 A1,A2,A4,A6,A7 통과, A3,A5,B1,B2 실패. 기준본은 전 항목 통과. `/spawn_castle`, `/spawn_castle_qwen`으로 비교 가능 (DEV-009) |
 
 ## 오더 상세 (요청 + 개발 결과)
 
@@ -158,7 +159,16 @@
 - **변경 파일:** `prompts/qwen_M3_castle_request.md` (신규)
 - **검증:** 요청서의 `geometry`/`transform` API와 좌표 규약은 현재 코드와 대조해 작성. Qwen이 이 요청서로 코드를 생성해 돌려줌으로써 요청서가 실제로 사용됨.
 
-### ORD-013 — Qwen 성곽 검토 및 두 구현 비교, 사용자 선택 (진행중)
+### ORD-014 — 기본 성곽 구현 선택: 기준본 유지 (완료)
+
+- **요청:** "1로 가자" (2026-11-26). QA-012의 선택지 1번 "기준본 유지"를 선택했다. Qwen 구현은 비교 기록으로만 보관한다.
+- **개발 결과:** (DEV-010)
+  - 기본 성곽은 에이전트 기준본(`structures.castle`, `/spawn_castle`)으로 확정. M3 성곽의 구현 주체는 기준본이다.
+  - Qwen 관련 파일(`castle_qwen.lua`, `prompts/Qwen_lua_...lua`, `/spawn_castle_qwen`, `tests/compare_castles.lua`)은 삭제하지 않고 비교 기록으로 보관한다 (DEC-019).
+  - Qwen 연계(ORD-002)는 이번 성곽에서 한 사이클(요청서 작성, 응답 수신, 검토, 비교)을 완료했다. 이 결과를 다음 Qwen 요청(던전 그래프 등)의 요청서 개선에 반영한다 (교훈: DEV-010 참조).
+- **변경 파일:** `DOCS/*` (문서만)
+
+### ORD-013 — Qwen 성곽 검토 및 두 구현 비교, 사용자 선택 (완료)
 
 - **요청:** "Qwen_lua_20261126_utm8x56zv.lua 파일을 등록했어, prompt 폴더에 큐웬이 만든거 같은데 검토해봐, 두가지 다 보여줘서 내가 고를께.." (2026-11-26)
 - **개발 결과:** (DEV-009)
@@ -189,7 +199,7 @@
   - **Qwen 구현의 장점:** 요청서의 시그니처와 `info` 반환 형식을 지켰고, 회전은 `transform`을 쓰는 로컬 함수로 처리, 4방향 성문 위치, 재현성, 크기/높이 조합, 횃불 부착은 통과. 코드가 짧고 읽기 쉽다.
   - 게임에서 직접 비교할 수 있도록 `/spawn_castle_qwen [n|e|s|w]` 명령어를 추가함. 기준본은 `/spawn_castle`.
   - 비교 도구: `lua mods/ai_worldgen/tests/compare_castles.lua`. 헤드리스 서버 테스트에 `/spawn_castle_qwen` 확인 추가 (서버 106건, 단위 87건 통과, `luacheck` 0건).
-  - **대기:** 사용자가 어느 쪽을 기본값으로 쓸지 고른다 (QA-012). 선택지는 QA-012 참조.
+  - **선택:** 사용자가 기준본 유지를 선택함 (QA-012 -> ORD-014).
 - **변경 파일:** `mods/ai_worldgen/castle_qwen.lua`(신규, Qwen 원본 + 1줄 수정), `mods/ai_worldgen/tests/compare_castles.lua`(신규), `mods/ai_worldgen/commands.lua`, `tools/testmods/ai_worldgen_selftest/init.lua`, `.luacheckrc`, `prompts/Qwen_lua_20261126_utm8x56zv.lua`(사용자 등록, 수정 없음)
 - **검증:** 위 결과는 순수 Lua 단위 환경 기준. **인게임 육안 확인은 미검증** (두 명령어로 직접 비교 필요).
 
@@ -200,7 +210,7 @@
 | M0 환경 | Luanti/VoxeLibre 설치, Git, luacheck, 노드명 확정 | 완료 (DEV-005) | ORD-003, ORD-004 |
 | M1 뼈대 | mod.conf, init, config, compat, nodes, commands 스켈레톤 | 완료 (DEV-006) | ORD-003, ORD-006 |
 | M2 기하 | geometry.lua 전 함수, 단위 테스트, `/test_geometry` | 완료, 인게임 육안 미검증 (DEV-006) | ORD-003 |
-| M3 성곽 | structures.castle + `/spawn_castle` | 기준본 완료(DEV-007), Qwen 구현본 수신 및 비교 완료(DEV-009), 사용자 선택 대기. 인게임 육안 미검증 | ORD-011, ORD-012, ORD-013 |
+| M3 성곽 | structures.castle + `/spawn_castle` | **완료**: 기준본 채택 (DEV-007, DEV-009, DEV-010). 인게임 육안 미검증 | ORD-011, ORD-012, ORD-013, ORD-014 |
 | M4 지면/경계 | placement.lua(지면 보정), 청크 경계 | 대기 (`placement.lua`, `transform.lua`의 회전은 M3에서 선행 구현) | - |
 | M5 자동 배치 | mapgen.lua, 시드 재현성 | 대기 | - |
 | M6 던전/마을 | FR-8, FR-9 | 대기 | - |
@@ -227,6 +237,7 @@
 | DEC-015 | 2026-11-26 | `param2` 규약(횃불 wallmounted는 횃불에서 벽 쪽을 가리킴, 계단 facedir은 오르는 방향)은 엔진의 `wallmounted_to_dir`/`facedir_to_dir`로 서버 통합 테스트에서 직접 확인한다. | 문서 해석에만 의존하지 않기 위해. 횃불 24개가 모두 벽에 접하고 계단이 성채 쪽으로 오름을 확인. | ORD-011 |
 | DEC-016 | 2026-11-26 | Qwen 원본(`prompts/Qwen_lua_...lua`)은 수정 없이 보관하고, 실행 가능한 `mods/ai_worldgen/castle_qwen.lua`는 **크래시를 일으키는 `geometry.arch` 호출 1줄만** 고친다. 그 외 결함은 고치지 않고 그대로 비교한다. | 사용자가 "두 가지를 모두 보여주고 고르겠다"고 했으므로, 에이전트가 Qwen 코드를 임의로 개선하면 비교가 왜곡된다. 크래시만 고쳐야 설계 품질을 평가할 수 있다. | ORD-013 |
 | DEC-017 | 2026-11-26 | 두 성곽은 `/spawn_castle`(기준본)과 `/spawn_castle_qwen`(Qwen)으로 같은 배치/검증 흐름에서 생성한다. 공장 함수 `make_spawn_castle_command`로 중복을 없앴다. | 게임에서 나란히 비교하려면 같은 위치 계산과 `with_voxelmanip`을 써야 공정하다. | ORD-013 |
+| DEC-019 | 2026-11-26 | 기본 성곽은 기준본(`structures.castle`)으로 확정하고, Qwen 구현(`castle_qwen.lua`, `/spawn_castle_qwen`, `compare_castles.lua`)은 삭제하지 않고 비교 기록으로 보관한다. M7 정리에서 처분을 다시 정한다. | 사용자 선택 "1로 가자"(QA-012). 기록 보존과 재비교 가능성. 단, 실서비스 모드에 결함 있는 명령어가 남으므로 M7에서 정리 필요. | ORD-014 |
 | DEC-018 | 2026-11-26 | `.luacheckrc`에서 `prompts/**`는 검사 제외하고, `castle_qwen.lua`는 스타일 경고(611, 631)만 제외한다. | Qwen 원문을 보존하기 위해. 실질 경고(미사용 변수, 전역 접근)는 계속 검사한다. | ORD-013 |
 
 ## 공통 제약 (사용자 기본 규칙)
@@ -248,7 +259,9 @@
 | `DOC`/`DOCS` 폴더 통합 | 미결 | ORD-007, QA-007 |
 | M3 성곽 알고리즘 작성 주체 | **결정: Qwen4-Max에 요청** (에이전트 구현은 비교용 기준본) | ORD-012, QA-008 |
 | Qwen 응답 코드 | **수신 완료** (`prompts/Qwen_lua_20261126_utm8x56zv.lua`) | QA-011 |
-| 기준본 vs Qwen 구현 중 `/spawn_castle` 기본값 | **사용자 선택 대기** | ORD-013, QA-012. `/spawn_castle`(기준본), `/spawn_castle_qwen`으로 직접 비교 |
+| 기준본 vs Qwen 구현 중 `/spawn_castle` 기본값 | **결정: 기준본** | ORD-014, QA-012 |
+| `/spawn_castle_qwen`과 Qwen 파일의 최종 처리 | 보관 중 | M7 정리 단계에서 삭제 또는 `archive/` 이동 여부 결정 (DEC-019) |
+| 다음 단계 M4 (지면 보정, 청크 경계) 착수 | 사용자 확인 대기 | 계획은 DEV-010 이후 보고 |
 | 인게임 육안 검증 (`/test_geometry`, 나선 계단 보행) | 사용자 확인 대기 | QA-009 |
 | 인게임 육안 검증 (`/spawn_castle`, 4방향, 횃불/문/계단 모양) | 사용자 확인 대기 | QA-010, `tests/MANUAL_TEST_M3.md` |
 | `prompts/qwen_M3_castle_request.md` (Qwen 요청서) | 유지 (ORD-012 산출물) | 오더 ORD-012에 따라 작성한 정식 문서. 충돌 아님 |
@@ -259,4 +272,4 @@
 
 ---
 
-<!-- 새 오더는 "전체 현황 요약" 표와 "오더 상세" 섹션 양쪽에 ORD-014부터 이어서 추가한다. -->
+<!-- 새 오더는 "전체 현황 요약" 표와 "오더 상세" 섹션 양쪽에 ORD-015부터 이어서 추가한다. -->
