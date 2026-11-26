@@ -7,6 +7,25 @@
 
 현재 없음. `ai_worldgen` 의 코드는 모두 이 프로젝트에서 새로 작성했다. 텍스처, 스키매틱, 사운드는 포함하지 않는다.
 
+## 함께 설치해 쓰는 외부 모드 (번들하지 않음, ContentDB 에서 내려받아 별도 연결)
+
+`tools/install_open_mods.ps1` 로 Luanti 에 연결한다. 이 저장소에는 포함하지 않는다. 라이선스는 ContentDB 표기(작성자 자기 신고)이며, 재배포 전에 각 저장소의 LICENSE 로 다시 확인한다. (DEC-034)
+위치: https://content.luanti.org/packages/작성자/모드이름/
+
+| 모드 | 용도 | 코드 / 미디어 라이선스 | 게임 |
+| --- | --- | --- | --- |
+| tbook/towns (+ living_villages, EmoryNB/mcl_decor) | 중세/로마 마을 생성 | GPL-3.0 / CC-BY-SA-4.0 | VoxeLibre |
+| Sokomine/mg_villages (+ handle_schematics) | 마을과 건물 스키매틱 | GPL-3.0 / GPL-3.0 | 양쪽 |
+| Sokomine/basic_houses | 단순한 집 군락 | GPL-3.0 / CC-BY-SA-3.0 | 양쪽 |
+| Koatl/exploration_catholic_church | 대성당 스키매틱 | CC-BY-4.0 / CC-BY-4.0 | 양쪽 |
+| Liil/nativevillages (+ Liil/people, TenPlus1/mobs) | 원주민 마을 | MIT / MIT, CC0 | Minetest Game |
+| X-DE1/ruined_structures (+ dungeon_loot_chests) | 폐허 | MIT / CC-BY-SA-4.0 | Minetest Game |
+| fruitsnack/simple_ruins | 폐허, 난파선 | AGPL-3.0 / CC-BY-SA-4.0 | Minetest Game |
+| ClothierEdward/more_structures (+ lootchest_modpack, magic_materials) | 추가 구조물 | MIT / CC-BY-SA-4.0 (lootchest, magic_materials: GPL-3.0 / CC-BY-4.0) | Minetest Game |
+| Drix03/villages_mtg | 지형 적응형 마을 | MIT / MIT | Minetest Game |
+| philipbenr/castle (+ FaceDeer 성 모드 12종, unifieddyes) | 성 건축용 블록 | LGPL-2.1 (castle), MIT, GPL-3.0 (anvil), GPL-2.0 (unifieddyes) | Minetest Game |
+| Minetest Game | `default` 등 기본 게임 | LGPL-2.1 / CC-BY-SA-3.0 (혼재) | - |
+
 ## 참조만 하고 번들하지 않는 자원
 
 | 자원 | 용도 | 작성자 | 라이선스 | URL |
