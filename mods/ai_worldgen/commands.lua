@@ -11,6 +11,7 @@ local geometry_demo = import("geometry_demo")
 local structures = import("structures")
 local castle_qwen = import("castle_qwen") -- Qwen4-Max 가 작성한 성곽 (ORD-012, 기준본과 비교용)
 local placement = import("placement")
+local terrain = import("terrain")
 local transform = import("transform")
 
 local commands = {}
@@ -93,6 +94,8 @@ end
 -- 맵 생성 콜백이 아닌 곳(채팅 명령어 등)에서 쓰는 래퍼이다.
 --   * 작업 전 상태(data, param2)를 1회분 백업한다. (/undo_last)
 --   * build_fn 에서 에러가 나면 맵에는 아무것도 기록하지 않는다.
+--   * build_fn 이 `nil, 사유` 를 반환하면 "거부" 이다: 맵에 기록하지 않고 백업도 갱신하지 않으며 false, 사유 를 돌려준다.
+--     (예: 지면 보정에서 경사가 너무 가파른 경우)
 --   * 조명은 write_to_map(true) 가 자동 계산한다. (calc_lighting 은 맵젠 VoxelManip 전용이라 쓰지 않는다)
 -- options = { player_name = 보호 구역 검사 대상, seed = 난수 시드, skip_backup = true 면 백업 생략 }
 -- 반환: true, { elapsed_ms = 숫자, emerged_min = pos, emerged_max = pos, result = build_fn 반환값 }
@@ -133,10 +136,14 @@ function commands.with_voxelmanip(p1, p2, build_fn, options)
             param2 = copy_array(param2, count) }
     end
 
-    local ok, result = pcall(build_fn, ctx)
+    local ok, result, reject_reason = pcall(build_fn, ctx)
     if not ok then
         log.error("작업 중 오류, 맵은 변경되지 않았습니다: " .. tostring(result))
         return false, "내부 오류: " .. tostring(result)
+    end
+    if result == nil and reject_reason ~= nil then
+        log.debug("작업 거부, 맵은 변경되지 않았습니다: " .. tostring(reject_reason))
+        return false, tostring(reject_reason)
     end
 
     vm:set_data(ctx.data)
@@ -267,7 +274,9 @@ end
 --   command_name : 명령어 이름 (사용법 메시지에 사용)
 --   label        : 사용자에게 보여줄 구현 이름
 --   build_castle : function(ctx, origin, opts) -> 구조물 함수 (structures.castle 과 같은 시그니처)
--- M3 의 한계: 지면 보정은 M4 에서 한다. 플레이어 발 높이 아래가 평지라고 가정한다.
+-- 지면 보정(M4, FR-5): 설정 castle_ground_adjust 가 켜져 있으면(기본) 발자국의 지면 높이를 샘플링해 성의 높이를 정하고
+-- 기초를 채운다. 경사/물/용암/미생성 지형이면 맵을 바꾸지 않고 사유를 돌려준다. 꺼져 있으면 M3 의 평지 가정이다.
+-- 한 번의 VoxelManip 에서 샘플링, 기초, 성을 모두 처리하므로 /undo_last 가 기초까지 정확히 복구한다.
 local function make_spawn_castle_command(command_name, label, build_castle)
     local usage = string.format("사용법: /%s [n|e|s|w]  (성문이 향할 방향, 생략하면 성문이 플레이어를 향함)",
         command_name)
@@ -292,19 +301,49 @@ local function make_spawn_castle_command(command_name, label, build_castle)
         local size, height = config.castle_size, config.castle_height
         local origin = placement.footprint_ahead(player_position, forward_dx, forward_dz, size, CASTLE_DISTANCE_AHEAD)
         local facing = requested_facing or placement.gate_facing_toward_player(forward_facing)
-        local bounds = structures.castle_bounds(origin, size, height)
 
-        local ok, result = commands.with_voxelmanip(bounds.minp, bounds.maxp, function(ctx)
-            return build_castle(ctx, origin, { facing = facing, size = size, height = height })
+        -- 읽을 영역: 지면 보정이면 지면 샘플링과 기초가 들어가도록 y 방향으로 넓힌다.
+        local read_min, read_max
+        if config.castle_ground_adjust then
+            read_min, read_max = placement.survey_bounds(origin, size, height, config.max_slope)
+        else
+            local flat_bounds = structures.castle_bounds(origin, size, height)
+            read_min, read_max = flat_bounds.minp, flat_bounds.maxp
+        end
+
+        local ok, result = commands.with_voxelmanip(read_min, read_max, function(ctx)
+            local site_origin, site = origin, nil
+            if config.castle_ground_adjust then
+                local reason
+                site, reason = placement.level_site(ctx, origin, size, terrain.get_classifier(), {
+                    max_slope = config.max_slope,
+                    max_water_ratio = config.max_water_ratio,
+                    reference = config.ground_reference,
+                })
+                if not site then
+                    return nil, reason -- 거부: 맵은 바뀌지 않는다
+                end
+                site_origin = site.origin
+            end
+            build_castle(ctx, site_origin, { facing = facing, size = size, height = height })
+            return { origin = site_origin, site = site }
         end, { player_name = name, seed = position_seed(origin) })
         if not ok then
             return false, result
         end
 
+        local built = result.result
+        local bounds = structures.castle_bounds(built.origin, size, height)
         local message = string.format(
             "[%s] 성곽을 (%d,%d,%d)~(%d,%d,%d) 에 생성했습니다. 성문 방향: %s, %.0f ms. 되돌리기: /undo_last",
             label, bounds.minp.x, bounds.minp.y, bounds.minp.z, bounds.maxp.x, bounds.maxp.y, bounds.maxp.z,
             facing:upper(), result.elapsed_ms)
+        if built.site then
+            message = message .. string.format(" (지면 y=%d 기준, 높이 편차 %d, 기초 %d 노드)",
+                built.site.plan.ground_y, built.site.plan.slope, built.site.foundation_nodes)
+        else
+            message = message .. " (지면 보정 꺼짐: 발 높이를 바닥으로 가정)"
+        end
         if result.elapsed_ms > COMMAND_TIME_BUDGET_MS then
             message = message .. " (경고: 1초 목표를 넘었습니다)"
             log.warn(string.format("%s 가 %.0f ms 걸렸습니다 (목표 %d ms)", command_name, result.elapsed_ms,
@@ -347,7 +386,7 @@ local COMMAND_DEFINITIONS = {
         handler = command_undo_last },
     { name = "test_geometry", params = "", description = "geometry 헬퍼 시연 장면 생성 (육안 검증용)",
         handler = command_test_geometry },
-    { name = "spawn_castle", params = "[n|e|s|w]", description = "전방 20칸 앞에 성곽 생성 (성문 방향 지정 가능)",
+    { name = "spawn_castle", params = "[n|e|s|w]", description = "전방 20칸 앞에 성곽 생성 (지면 보정, 성문 방향 지정 가능)",
         handler = command_spawn_castle },
     { name = "spawn_castle_qwen", params = "[n|e|s|w]",
         description = "Qwen4-Max 가 작성한 성곽을 전방 20칸 앞에 생성 (기준본과 비교용)",

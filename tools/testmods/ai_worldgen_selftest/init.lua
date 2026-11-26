@@ -4,10 +4,20 @@
 -- 실행: tools/run_selftest.ps1
 
 local TESTER_NAME = "selftest"
-local PLAYER_POSITION = { x = 0, y = 100, z = 0 }
-local EMERGE_MIN = { x = -40, y = 80, z = -40 }
-local EMERGE_MAX = { x = 128, y = 135, z = 80 }
+-- 가짜 플레이어 위치. 지면 보정 시나리오가 set_player_position 으로 옮긴다.
+local player_position = { x = 0, y = 100, z = 0 }
+-- 지형 생성 범위: 기존 성곽/기하 테스트(x -40..128) + 지면 보정 시나리오(x 130..470, z 0..160, y 최대 150)
+local EMERGE_MIN = { x = -64, y = 70, z = -64 }
+local EMERGE_MAX = { x = 480, y = 150, z = 160 }
+-- 기존 테스트용 평지 판(지면 y=99). 지면 보정이 켜져 있으면 성은 자연 지형이 아니라 이 평지에 지어진다.
+local FLAT_BASE_MIN = { x = -64, z = -64 }
+local FLAT_BASE_MAX = { x = 100, z = 80 }
 local FAILSAFE_SECONDS = 300
+
+local terrain_scenarios = dofile(core.get_modpath(core.get_current_modname()) .. "/terrain_scenarios.lua")
+
+-- ai_worldgen.castle_ground_adjust = false 로 서버를 띄우면 M3 평지 모드(발 높이를 바닥으로 가정)를 검증한다.
+local ground_adjust_enabled = core.settings:get_bool("ai_worldgen.castle_ground_adjust", true)
 
 -- 가짜 플레이어가 바라보는 방향(yaw). 0 이면 +z(북)를 본다.
 local player_yaw = 0
@@ -44,13 +54,22 @@ local function run_command(command_name, param)
     return definition.func(TESTER_NAME, param)
 end
 
+-- 기존 성이 남아 있으면 지면 보정이 성 위에 짓기를 거부하므로(의도된 동작), 성을 새로 짓기 전에 평지로 되돌린다.
+local function reset_flat_ground()
+    terrain_scenarios.build_flat_base(FLAT_BASE_MIN, FLAT_BASE_MAX)
+end
+
+local function set_player_position(x, y, z)
+    player_position.x, player_position.y, player_position.z = x, y, z
+end
+
 -- 가짜 플레이어: 명령어가 core.get_player_by_name 으로 위치를 읽는다.
 local function install_fake_player()
     local original = core.get_player_by_name
     core.get_player_by_name = function(name)
         if name == TESTER_NAME then
             return {
-                get_pos = function() return PLAYER_POSITION end,
+                get_pos = function() return player_position end,
                 get_look_horizontal = function() return player_yaw end,
             }
         end
@@ -221,6 +240,7 @@ local function run_castle_tests()
     -- 네 방향: 지정한 쪽에만 성문이 열려야 한다
     for _, facing in ipairs({ "n", "e", "s", "w" }) do
         local label = "성곽 " .. facing
+        reset_flat_ground()
         started = core.get_us_time()
         ok = run_command("spawn_castle", facing)
         elapsed_ms = (core.get_us_time() - started) / 1000
@@ -236,12 +256,14 @@ local function run_castle_tests()
     end
 
     -- 인자 없이: 성문이 플레이어(남쪽, -z 방향)를 향한다
+    reset_flat_ground()
     ok = run_command("spawn_castle", "")
     report(ok == true, "spawn_castle 인자 없음 성공")
     check_gate_only_on("s", "성곽 기본(플레이어 쪽)")
 
     -- 플레이어가 동쪽을 보면 성이 동쪽 20칸 앞에 생긴다 (yaw = -pi/2 -> +x)
     player_yaw = -math.pi / 2
+    reset_flat_ground()
     ok, message = run_command("spawn_castle", "w")
     report(ok == true, "동쪽을 보고 spawn_castle w 성공")
     core.log("action", "[SELFTEST] 동쪽 spawn_castle 출력: " .. tostring(message))
@@ -253,6 +275,7 @@ end
 -- /spawn_castle_qwen (ORD-012): Qwen 구현본이 명령어로 동작하고 /undo_last 로 복구되는지만 확인한다.
 -- 성곽의 세부 품질 비교는 tests/compare_castles.lua 가 담당한다.
 local function run_qwen_castle_tests()
+    reset_flat_ground()
     local ok, message = run_command("spawn_castle_qwen", "up")
     report(ok == false and tostring(message):find("사용법", 1, true) ~= nil,
         "spawn_castle_qwen 잘못된 인자는 사용법 안내")
@@ -285,9 +308,24 @@ local function run_tests()
     ok = run_command("ai_debug", "잘못된값")
     report(ok == false, "ai_debug 잘못된 인자 거부")
 
-    -- 2) 성곽 (M3): 4방향, 기본 방향, 인자 오류, 시간 제한, undo
+    -- 2) 성곽 (M3): 4방향, 기본 방향, 인자 오류, 시간 제한, undo -- 평지 판 위에서 실행
+    reset_flat_ground()
     run_castle_tests()
     run_qwen_castle_tests()
+
+    -- 2-2) 지면 보정 (M4, FR-5) 과 결정적 배치 격자 (FR-6)
+    local env = { report = report, run_command = run_command, node_name_at = node_name_at,
+        set_player_position = set_player_position }
+    if ground_adjust_enabled then
+        terrain_scenarios.run_ground_adjust(env)
+    else
+        local ok_flat, flat_message = run_command("spawn_castle", "s")
+        report(ok_flat == true and tostring(flat_message):find("꺼짐", 1, true) ~= nil,
+            "지면 보정 끔 모드: 성공하고 메시지에 '꺼짐' 안내")
+        run_command("undo_last", "")
+    end
+    terrain_scenarios.run_grid_checks(env)
+    player_position.x, player_position.y, player_position.z = 0, 100, 0
 
     -- 2-1) 아직 구현되지 않은 명령어는 안내만 하고 크래시하지 않는다
     ok, message = run_command("spawn_dungeon", "")

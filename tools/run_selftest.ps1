@@ -1,4 +1,4 @@
-<#
+﻿<#
 .SYNOPSIS
   Luanti 헤드리스 서버로 ai_worldgen 통합 셀프 테스트를 실행한다.
 
@@ -7,11 +7,14 @@
   2) luanti --server 로 서버를 띄운다. 셀프 테스트 모드가 명령어를 실행하고 서버를 종료한다.
   3) 로그의 [SELFTEST] 줄과 ai_worldgen 관련 WARNING/ERROR 를 출력한다. 실패가 있으면 종료 코드 1.
 
+  -FlatMode: castle_ground_adjust=false 로 서버를 띄워 M3 평지 모드를 검증한다. (기본은 지면 보정 켜짐)
+
   사전 준비: third_party/VoxeLibre (git clone https://github.com/VoxeLibre/VoxeLibre) 와 Luanti 설치.
 #>
 param(
     [string]$LuantiExe = "",
-    [int]$TimeoutSeconds = 420
+    [int]$TimeoutSeconds = 420,
+    [switch]$FlatMode
 )
 
 $ErrorActionPreference = "Stop"
@@ -59,6 +62,11 @@ mg_name = v7
 fixed_map_seed = 20260101
 max_forceloaded_blocks = 200
 "@ | Set-Content $ConfigPath -Encoding ASCII
+
+if ($FlatMode) {
+    # M3 평지 모드(castle_ground_adjust=false) 검증: 지면 보정 시나리오 대신 평지 가정 동작을 확인한다.
+    Add-Content $ConfigPath "ai_worldgen.castle_ground_adjust = false" -Encoding ASCII
+}
 
 $LogPath = Join-Path $World "debug.txt"
 

@@ -32,7 +32,30 @@ helpers.ids = {
     air = 0, stone = 1, wall = 2, floor = 3, roof = 4, step = 5, pillar = 6,
     stonebrick = 7, cobble = 8, planks = 9, glass = 10,
     torch_wall = 11, stair_stonebrick = 12, door_wood_bottom = 13, door_wood_top = 14,
+    -- 지형 테스트용 (지면 보정, FR-5)
+    dirt = 15, grass = 16, sand = 17, water = 18, lava = 19, trunk = 20, leaves = 21,
+    ignore = 127, -- 아직 불러오지 않은 노드 (core.CONTENT_IGNORE 에 해당)
 }
+
+--- 결정적 대체 난수 생성기 팩토리 (grid.lua 의 rng_factory 로 주입). 엔진의 PcgRandom 대신 단위 테스트에서 쓴다.
+-- Park-Miller 최소 표준 난수(곱셈 48271)이며 rng:next(최소, 최대) 는 PcgRandom 과 같은 형식이다.
+-- 모든 중간값이 2^53 아래 정수라 Lua 5.1(LuaJIT)과 5.4 에서 결과가 같다.
+function helpers.rng_factory(seed)
+    local modulus = 2147483647
+    local state = seed % (modulus - 1) + 1 -- 1 .. modulus-1
+    local rng = {}
+    local function step()
+        state = (state * 48271) % modulus
+        return state
+    end
+    for _ = 1, 5 do -- 비슷한 시드의 첫 출력이 가까운 값이 되는 것을 줄이는 워밍업
+        step()
+    end
+    function rng:next(lower, upper)
+        return lower + step() % (upper - lower + 1)
+    end
+    return rng
+end
 
 --- 새 ctx 를 만든다. 버퍼는 전부 공기(0)로 초기화된다.
 -- min_edge, max_edge 를 생략하면 (0,0,0)~(15,15,15) 영역.

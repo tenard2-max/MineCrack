@@ -1,12 +1,16 @@
 -- placement.lua
--- 구조물을 어디에 놓을지 정하는 순수 계산 모음 (게임 API 비의존).
+-- 구조물을 어디에, 어떤 높이로 놓을지 정하는 순수 계산 모음 (게임 API 비의존).
 --
--- 현재(M3)는 "플레이어 전방 배치" 계산만 있다. 지면 높이 보정, 경사 검사, 청크 경계 처리는
--- M4(FR-5, FR-6)에서 이 파일에 이어서 추가한다. 그 전까지는 y 를 플레이어 발 높이로 둔
--- 평지 가정이며, 이 한계는 README 와 DOCS 에 명시되어 있다.
+--   * 플레이어 전방 배치 (M3): cardinal_from_yaw, footprint_ahead, gate_facing_toward_player
+--   * 지면 보정 (M4, FR-5)   : ground_search_range, survey_bounds, level_site
+--       샘플링/판정/기초는 ground.lua 에 있고, 여기서는 "명령어가 쓰기 좋은 한 덩어리"로 조립한다.
+--   * 결정적 배치 격자 (M4, FR-6): grid.lua 참고
+--
+-- 좌표 규약: origin.y 는 성의 발이 서는 높이이고 마당 바닥 판은 origin.y - 1 (structures.lua).
 
 local import = type((...)) == "function" and (...) or require
 local transform = import("transform")
+local ground = import("ground")
 
 local placement = {}
 
@@ -52,6 +56,51 @@ end
 function placement.gate_facing_toward_player(forward_facing)
     local dx, dz = transform.facing_to_dir(forward_facing)
     return transform.dir_to_facing(-dx, -dz)
+end
+
+--------------------------------------------------------------------------------
+-- 지면 보정 (FR-5)
+--------------------------------------------------------------------------------
+
+--- 지면을 찾을 y 범위. y_guess(보통 플레이어 발 높이) 위아래로 max_slope + 여유 만큼.
+-- 반환: y_min, y_max
+function placement.ground_search_range(y_guess, max_slope)
+    local reach = max_slope + ground.SEARCH_MARGIN
+    return y_guess - reach, y_guess + reach
+end
+
+--- 지면 보정에 필요한 VoxelManip 읽기 영역 (성 자체의 범위 structures.castle_bounds 와 별개로 넓게 잡는다).
+--   아래: 탐색 범위 바닥 (기초가 가장 깊어도 이보다 아래로 내려가지 않는다)
+--   위  : 탐색 범위 꼭대기 + 성 높이 (기준 지면이 가장 높아도 성 꼭대기가 영역 안)
+-- 반환: minp, maxp  (영역 크기 상한 검사는 호출한 쪽의 with_voxelmanip 이 한다)
+function placement.survey_bounds(origin, size, height, max_slope)
+    local y_min, y_max = placement.ground_search_range(origin.y, max_slope)
+    return { x = origin.x, y = y_min, z = origin.z },
+        { x = origin.x + size - 1, y = y_max + height, z = origin.z + size - 1 }
+end
+
+--- 지면을 샘플링해 성의 높이를 정하고 기초를 채운다. (한 번에 처리)
+-- origin: footprint_ahead 가 준 값 (y 는 플레이어 발 높이 = 탐색 중심)
+-- settings: { max_slope, max_water_ratio, reference }  (ground.plan_site 참고)
+-- 반환 성공: site = { origin = {x, y, z}(보정된 y), plan = 계획, foundation_nodes, foundation_columns }
+--      거부: nil, 사유(한국어). 거부하면 ctx 는 전혀 바뀌지 않는다.
+function placement.level_site(ctx, origin, size, classifier, settings)
+    local footprint = { min_x = origin.x, min_z = origin.z, size = size }
+    local y_min, y_max = placement.ground_search_range(origin.y, settings.max_slope)
+    local survey = ground.survey(ctx, footprint, { min = y_min, max = y_max }, classifier)
+
+    local plan, reason = ground.plan_site(survey, settings)
+    if not plan then
+        return nil, reason
+    end
+
+    local nodes_filled, columns_filled = ground.apply_foundation(ctx, survey, plan, ctx.ids.cobble)
+    return {
+        origin = { x = origin.x, y = plan.origin_y, z = origin.z },
+        plan = plan,
+        foundation_nodes = nodes_filled,
+        foundation_columns = columns_filled,
+    }
 end
 
 return placement

@@ -30,6 +30,7 @@
 | DEV-008 | 2026-11-26 | M3 | Qwen4-Max 성곽 요청서 `prompts/qwen_M3_castle_request.md` 작성 (로컬 위치 + 내용, 수락 기준, 비교 방식) | 완료 | ORD-002, 012 | QA-008, QA-011 |
 | DEV-009 | 2026-11-26 | M3 | Qwen 성곽 검토, 크래시 1줄 수정본 통합, `/spawn_castle_qwen`, 비교 도구 `compare_castles.lua` | 완료 (인게임 육안 미검증) | ORD-012, 013 | QA-011, QA-012 |
 | DEV-010 | 2026-11-26 | M3 | 기본 성곽 구현 결정: 기준본 채택, Qwen 구현은 비교 기록으로 보관. Qwen 연계 교훈 정리 | 완료 | ORD-014 | QA-012 |
+| DEV-011 | 2026-11-26 | M4 | 지면 보정(`ground.lua`, `placement.level_site`, `terrain.lua`, `/spawn_castle` 지면 보정), 결정적 배치 격자 `grid.lua`, 청크 조각 합성 증명, 서버 합성 지형 시나리오 | 완료 (인게임 육안 미검증) | ORD-015 | QA-013, QA-014 |
 
 ## 상세 내역
 
@@ -168,6 +169,32 @@
 - **변경 파일:** `DOCS/*`
 - **검증:** 해당 없음 (문서 변경)
 
+### DEV-011 — M4 지면 보정(FR-5)과 청크 경계(FR-6)
+
+- **마일스톤:** M4 / **작업 주체:** [ai_worldgen M0~M2 개발](c828cc03-40e8-45e5-9bba-0f5a7544c3f8) / **커밋:** `feat: M4 지면 보정과 결정적 배치 격자` (DOCS 포함)
+- **오더/질문:** ORD-015 ("진행해"), QA-013, QA-014 신규 / DEC-020~027
+- **내용:**
+  - `ground.lua`(신규, 순수): `make_classifier`(지면/물/용암/ignore 분류), `survey`(발자국 열마다 위에서 아래로 첫 지면, 상태 ok/ignored/not_found/above_range), `median`, `plan_site`(거부 사유 7종 + 계획), `apply_foundation`(마당 바닥 판 아래 빈 칸을 지면 노드를 남기고 채움).
+  - `placement.lua`: `ground_search_range`, `survey_bounds`(VoxelManip 읽기 범위, 성 높이와 `max_slope` 여유 포함), `level_site`(survey -> plan -> 기초 적용, `{origin, plan, ...}` 또는 `nil, 사유`). 기존 `cardinal_from_yaw`, `footprint_ahead`, `gate_facing_toward_player`는 그대로.
+  - `terrain.lua`(신규, 엔진 어댑터): `core.registered_nodes`에서 그룹으로 지면/액체 노드를 확장하고 `CONTENT_IGNORE`를 얹은 분류기를 한 번만 만들어 캐시.
+  - `grid.lua`(신규, 순수): `region_of`, `region_seed`, `min_region_size`, `plan_region`, `castles_overlapping`, `footprint_overlaps`, `region_bounds`. 규칙과 M5 위험/해결안을 주석에 문서화 (DEC-025, DEC-026).
+  - `commands.lua`: `with_voxelmanip`이 빌드 함수의 `nil, 사유` 반환을 거부로 처리 (DEC-024). `make_spawn_castle_command`가 `castle_ground_adjust` 설정에 따라 지면 보정 또는 M3 평지 모드로 동작하고 메시지에 지면 y, 편차, 기초 노드 수를 표시. `/spawn_castle_qwen`도 같은 공장 함수를 공유.
+  - `config.lua`, `settingtypes.txt`: `castle_ground_adjust`(bool, 기본 켜짐), `ground_reference`(enum median/min, 잘못된 값은 경고 후 기본값), `max_water_ratio`(0~1, 기본 0.05). `max_slope`, `region_size`, `castle_density` 설명 갱신.
+  - 테스트: `test_ground.lua`(지면 샘플링, 계획, 경사 등 합성 지형에서 공중 부양/매몰/걸어서 도달 BFS, 음성 대조군 3종), `test_grid.lua`(결정성, 구역 안 배치, 밀도, 청크 조회 == 전수 검사), `test_chunk_seams.lua`(청크 경계에 걸친 조각 합성 == 한 번에 그리기, 4방향, 80칸 정렬 포함), `terrain_builder.lua`(합성 지형 도우미), `test_config.lua` 확장, `helpers.lua`에 결정적 난수 공장과 노드 id 확장.
+  - 서버 통합 테스트(`tools/testmods/ai_worldgen_selftest`): `terrain_scenarios.lua`(신규)가 VoxelManip으로 합성 지형 10종을 만들어 `/spawn_castle` 성공/거부, 바닥 판 높이, 공중 부양 없음, 매몰 없음, `/undo_last` 정확 복구(영역 전체 비교), 1초 이내를 확인. 실제 `PcgRandom`으로 배치 격자의 결정성, 밀도, 청크 조회 일치를 확인. `run_selftest.ps1 -FlatMode`로 지면 보정 끔 모드 확인 (DEC-027).
+- **개발 중 발견하고 고친 결함:**
+  - `apply_foundation`이 처음에 `depth`칸을 채워 자연 지면 노드까지 덮어씀 -> `depth - 1`칸만 채우도록 수정.
+  - 합성 지형 테스트의 기울기 지형이 실제로는 편차 6이라 거부 테스트가 틀림 -> 지형 함수를 편차 7로 수정.
+  - 서버 테스트에서 성 위에 성을 다시 지으면 거부됨을 발견(조약돌이 지면으로 읽힘) -> 의도된 동작으로 결정하고(DEC-023) 거부 메시지에 "이미 지은 구조물 위" 안내 추가, 테스트는 성을 짓기 전에 평지를 복원 (DEC-027).
+  - z 방향 경사에서 성문 바깥 땅이 마당 바닥과 3칸 차이 나면 성문 접근 BFS가 실패 -> 진입로 미구현의 한계로 문서화하고 해당 시나리오는 성문 접근을 검사하지 않음 (DEC-022, QA-014).
+- **요건서와 다르게 구현한 부분:** 파일 분리(DEC-020), 지면 판정(DEC-021), 거부 기준 수치(DEC-023), 배치 격자 규칙(DEC-025). 요건서의 "중앙값 또는 최저값" 기준 높이는 설정으로 둘 다 지원(기본 중앙값).
+- **변경 파일:** `mods/ai_worldgen/{ground,grid,terrain}.lua`(신규), `placement.lua`, `commands.lua`, `config.lua`, `settingtypes.txt`, `mods/ai_worldgen/tests/{test_ground,test_grid,test_chunk_seams,terrain_builder,MANUAL_TEST_M4}`(신규), `tests/{helpers,run,test_config}.lua`, `tools/testmods/ai_worldgen_selftest/{init.lua,terrain_scenarios.lua(신규)}`, `tools/run_selftest.ps1`, `README.md`, `DOCS/*`
+- **검증:**
+  - 단위 테스트 **145건 통과**(기존 87 + 신규 58), `luacheck` **경고 0건**(32개 파일), 모든 파일 500줄 이하. `compare_castles.lua`의 기준본 항목 전부 통과 유지.
+  - 헤드리스 서버 통합 테스트 **171건 통과**(실패 0), `-FlatMode` **111건 통과**. 처리 시간 17~41ms(한도 1초). `ai_worldgen` 관련 경고/오류 로그 없음.
+  - **미검증:** 인게임 육안 확인 (QA-013, `tests/MANUAL_TEST_M4.md`), 실제 자연 지형(v7 산악, 해안), Luanti 5.9 실기.
+- **남은 이슈:** 성문 진입로 미구현 (QA-014). M5에서 구조물별 고정 기준 높이 필요 (DEC-026). `ground.lua`의 탐색 범위(±16) 밖의 높은 산이나 깊은 계곡은 거부됨.
+
 ## 파일별 인덱스 (변경 이력 역추적용)
 
 | 파일 | 만들거나 수정한 작업 |
@@ -194,7 +221,12 @@
 | `.luacheckrc`, `tools/testmods/ai_worldgen_selftest/init.lua` (Qwen 항목) | DEV-009 |
 | `tools/testmods/ai_worldgen_selftest/init.lua` (M3 검증 추가) | DEV-007 |
 | `mods/ai_worldgen/LICENSE`, `CREDITS.md` | DEV-005 |
+| `mods/ai_worldgen/ground.lua`, `grid.lua`, `terrain.lua` | DEV-011 |
+| `mods/ai_worldgen/placement.lua`, `commands.lua`, `config.lua`, `settingtypes.txt` (M4 수정) | DEV-011 |
+| `mods/ai_worldgen/tests/test_ground.lua`, `test_grid.lua`, `test_chunk_seams.lua`, `terrain_builder.lua`, `MANUAL_TEST_M4.md` | DEV-011 |
+| `mods/ai_worldgen/tests/helpers.lua`, `run.lua`, `test_config.lua` (M4 수정) | DEV-011 |
+| `tools/testmods/ai_worldgen_selftest/terrain_scenarios.lua`, `init.lua` (M4 시나리오), `tools/run_selftest.ps1` (`-FlatMode`) | DEV-011 |
 
 ---
 
-<!-- 새 작업은 인덱스 표, 상세 내역, 파일별 인덱스에 DEV-011부터 이어서 추가한다. -->
+<!-- 새 작업은 인덱스 표, 상세 내역, 파일별 인덱스에 DEV-012부터 이어서 추가한다. -->

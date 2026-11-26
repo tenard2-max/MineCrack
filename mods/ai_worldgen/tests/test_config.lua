@@ -61,4 +61,36 @@ function tests.integer_settings_are_floored()
     assert_true(math.floor(result.region_size) == result.region_size, "정수 유지")
 end
 
+function tests.ground_adjust_defaults_are_on_median_and_five_percent_water()
+    local result, warnings = load_with({})
+    assert_equal(result.castle_ground_adjust, true, "지면 보정 기본 켜짐")
+    assert_equal(result.ground_reference, "median", "기준 높이 기본 중앙값")
+    assert_equal(result.max_water_ratio, 0.05, "허용 물 비율 기본 5%")
+    assert_equal(#warnings, 0, "기본값에서는 경고 없음")
+end
+
+function tests.ground_adjust_settings_are_read_and_enum_is_case_insensitive()
+    local result = load_with({
+        ["ai_worldgen.castle_ground_adjust"] = "false",
+        ["ai_worldgen.ground_reference"] = "  MIN ",
+        ["ai_worldgen.max_water_ratio"] = "0.2",
+    })
+    assert_equal(result.castle_ground_adjust, false, "지면 보정 끄기")
+    assert_equal(result.ground_reference, "min", "공백, 대소문자 무시")
+    assert_equal(result.max_water_ratio, 0.2, "물 비율")
+end
+
+function tests.invalid_enum_value_falls_back_to_default_with_warning()
+    local result, warnings = load_with({ ["ai_worldgen.ground_reference"] = "average" })
+    assert_equal(result.ground_reference, "median", "기본값 사용")
+    assert_equal(#warnings, 1, "경고 1건")
+    assert_true(warnings[1]:find("median, min", 1, true) ~= nil, "허용 값을 안내")
+end
+
+function tests.water_ratio_is_clamped_to_zero_one()
+    local result, warnings = load_with({ ["ai_worldgen.max_water_ratio"] = "3" })
+    assert_equal(result.max_water_ratio, 1, "상한 1")
+    assert_equal(#warnings, 1, "보정 경고")
+end
+
 return tests
