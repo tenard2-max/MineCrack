@@ -42,7 +42,8 @@
 | ORD-009 | 2026-11-26 | 관리 | 질문과 답변도 MD 파일에 기록 | 완료 | `DOCS/QA_LOG.md` 생성, QA-001~007 소급 기록 |
 | ORD-010 | 2026-11-26 | 관리 | 인덱스용 개발 내역을 별도 개발내역 MD로 기록 | 완료 | `DOCS/DEV_HISTORY.md` 생성, DEV-001~006 기록 |
 | ORD-011 | 2026-11-26 | 진행 | "다음단계 진행해" → M3 성곽(FR-4) 진행 | 완료 (인게임 육안 미검증) | 에이전트가 `structures.castle` + `/spawn_castle [n\|e\|s\|w]` 구현. 이후 ORD-012로 이 구현은 **비교용 기준본**이 됨. 단위 테스트 87건, 서버 통합 테스트 100건, luacheck 0건 통과 (DEV-007) |
-| ORD-012 | 2026-11-26 | 변경 | 성곽을 Qwen4-Max에 요청하는 방식으로 한다. 큐웬에 해당 로컬 위치와 내용을 MD 문서로 만들어 준다. | 진행중 | Qwen 요청서 `prompts/qwen_M3_castle_request.md` 작성 완료. Qwen 응답(`castle_qwen.lua`) 수신 후 기준본과 비교 예정 (DEV-008) |
+| ORD-012 | 2026-11-26 | 변경 | 성곽을 Qwen4-Max에 요청하는 방식으로 한다. 큐웬에 해당 로컬 위치와 내용을 MD 문서로 만들어 준다. | 완료 | Qwen 요청서 `prompts/qwen_M3_castle_request.md` 작성, Qwen 응답 수신 완료 (DEV-008, DEV-009) |
+| ORD-013 | 2026-11-26 | 검토/선택 | Qwen이 만든 `Qwen_lua_20261126_utm8x56zv.lua`(prompts 폴더)를 검토하고, 두 구현을 모두 보여준다. 사용자가 고른다. | 진행중 (사용자 선택 대기) | Qwen 원본은 실행 시 항상 에러. 크래시 1줄 수정본은 A1,A2,A4,A6,A7 통과, A3,A5,B1,B2 실패. 기준본은 전 항목 통과. `/spawn_castle`, `/spawn_castle_qwen`으로 비교 가능 (DEV-009) |
 
 ## 오더 상세 (요청 + 개발 결과)
 
@@ -146,16 +147,51 @@
 - **요건서와 다르게 구현한 부분:** DEC-009(크기 하한 상향), DEC-011(배치 규칙), DEC-012(평지 가정).
 - **변경 파일:** `mods/ai_worldgen/{structures,transform,placement}.lua`(신규), `geometry.lua`, `commands.lua`, `config.lua`, `settingtypes.txt`, `tests/{test_structures,test_transform,test_placement,walk,MANUAL_TEST_M3.md}`(신규), `tests/{helpers,run,test_geometry}.lua`, `tools/testmods/ai_worldgen_selftest/init.lua`, `README.md` (상세는 `DEV_HISTORY.md`)
 
-### ORD-012 — 성곽은 Qwen4-Max에 요청 (진행중)
+### ORD-012 — 성곽은 Qwen4-Max에 요청 (완료)
 
 - **요청:** "성곽을 Qwen4-Max에 요청하는 방식으로 하자. 큐웬에 해당 로컬 위치와 내용을 MD 문서로 만들어줘." (2026-11-26)
 - **개발 결과:** (DEV-008)
   - Qwen이 로컬 파일에 접근할 수 없으므로, 필요한 위치와 내용을 담은 자급자족형 요청서 `prompts/qwen_M3_castle_request.md`를 작성함. 구성: 사용 방법, 로컬 위치 표, 붙여넣기용 프롬프트(규칙, `geometry`/`transform` API, 노드 별칭, 좌표 규약, 성곽 사양, 수락 기준 A1~A7, 응답 형식), 비교 방식, 적용 절차, 오류 환류 프롬프트, 불확실성 표.
   - 에이전트의 기존 구현(`structures.lua`)은 Qwen에게 보여주지 않고 **독립 비교용 기준본**으로 유지함. 두 구현은 같은 시그니처, 같은 좌표 규약, 같은 수락 기준을 사용.
   - 산출물 파일명 약속: Qwen 구현본은 `mods/ai_worldgen/castle_qwen.lua` (`castle.castle(ctx, origin, opts)`).
-  - **대기:** 사용자가 Qwen에서 코드를 받아 `castle_qwen.lua`로 저장하면, 같은 단위 테스트에 연결하고 구현 선택 설정을 추가해 비교한다 (QA-011).
+  - **결과:** 사용자가 Qwen 응답을 `prompts/Qwen_lua_20261126_utm8x56zv.lua`로 등록함 (QA-011 응답 완료). 검토와 비교는 ORD-013.
 - **변경 파일:** `prompts/qwen_M3_castle_request.md` (신규)
-- **검증:** 요청서의 `geometry`/`transform` API와 좌표 규약은 현재 코드(`geometry.lua`, `transform.lua`, `structures.lua` 헤더)와 대조해 작성. Qwen 응답은 아직 없음 (**미검증**).
+- **검증:** 요청서의 `geometry`/`transform` API와 좌표 규약은 현재 코드와 대조해 작성. Qwen이 이 요청서로 코드를 생성해 돌려줌으로써 요청서가 실제로 사용됨.
+
+### ORD-013 — Qwen 성곽 검토 및 두 구현 비교, 사용자 선택 (진행중)
+
+- **요청:** "Qwen_lua_20261126_utm8x56zv.lua 파일을 등록했어, prompt 폴더에 큐웬이 만든거 같은데 검토해봐, 두가지 다 보여줘서 내가 고를께.." (2026-11-26)
+- **개발 결과:** (DEV-009)
+  - **Qwen 원본은 실행하면 항상 에러가 난다.** 성문 호출 `geometry.arch(ctx, wbox(...), arch_axis, ...)`에서 `wbox`가 값 2개(p1, p2)를 돌려주지만 인자 중간에 쓰면 Lua가 첫 값만 남겨 `arch`가 잘못된 인자를 받는다. 성이 한 번도 만들어지지 않는다.
+  - 크래시를 1줄만 고친 버전(`mods/ai_worldgen/castle_qwen.lua`)으로 설계를 평가했다. 원본은 `prompts/`에 수정 없이 보관 (파일 해시 일치 확인).
+  - **비교 결과 (같은 수락 기준 A1~A7, B1~B2):**
+
+    | 항목 | 기준본(에이전트) | Qwen 원본 | Qwen 크래시 1줄 수정 |
+    | --- | --- | --- | --- |
+    | A1 4방향, 성문 위치 | 통과 | 실패(크래시) | 통과 |
+    | A2 재현성 | 통과 | 실패(크래시) | 통과 |
+    | A3 쓴 범위 | 통과 | 실패(크래시) | **실패**: 발자국 밖 1840칸 기록 |
+    | A4 성문 통과 | 통과 | 실패(크래시) | 통과 |
+    | A5 3층까지 도달 | 통과 | 실패(크래시) | **실패**: 성채 안으로 못 들어감 |
+    | A6 횃불 부착 | 통과 | 실패(크래시) | 통과 |
+    | A7 크기/높이 조합 | 통과 | 실패(크래시) | 통과 |
+    | B1 성가퀴 톱니 | 통과 | 실패(크래시) | **실패**: 벽 위가 평평 |
+    | B2 아치 성문 | 통과 | 실패(크래시) | **실패**: 네모 구멍 |
+    | 유리창 노드 수 | 128 | - | 84 |
+    | 노드 수 / 처리 시간 | 8999 / 약 4 ms | - | 9028 / 약 4 ms |
+
+  - **Qwen 구현의 추가 결함 (1줄 수정 후에도 남음):**
+    1. 코너 망루 중심이 가장자리에서 2칸인데 반지름이 4라서, 망루가 발자국 밖으로 2칸 튀어나가고(A3), 망루 속을 비우면서 외벽을 뚫는다.
+    2. 성채 출입구가 벽 두께 2칸 중 첫 칸(`lz=12`)만 문이고 둘째 칸(`lz=13`)은 벽 그대로라 성채에 들어갈 수 없다 (A5, 직접 확인).
+    3. 성가퀴를 벽 맨 윗줄과 같은 높이에 놓아 톱니가 보이지 않는다 (B1). 망루, 성채 꼭대기도 같은 이유.
+    4. 성문 아치의 폭 방향 축(`arch_axis`)이 거꾸로라 둥근 윗부분이 없는 네모 구멍이 된다 (B2).
+    5. 나선 계단 반지름 2가 성채 벽과 3x3 층 개구부를 벗어나는 위치에 있어, 설령 들어가도 층 바닥을 뚫고 올라가기 어렵다 (추정, 코드 검토 기준).
+  - **Qwen 구현의 장점:** 요청서의 시그니처와 `info` 반환 형식을 지켰고, 회전은 `transform`을 쓰는 로컬 함수로 처리, 4방향 성문 위치, 재현성, 크기/높이 조합, 횃불 부착은 통과. 코드가 짧고 읽기 쉽다.
+  - 게임에서 직접 비교할 수 있도록 `/spawn_castle_qwen [n|e|s|w]` 명령어를 추가함. 기준본은 `/spawn_castle`.
+  - 비교 도구: `lua mods/ai_worldgen/tests/compare_castles.lua`. 헤드리스 서버 테스트에 `/spawn_castle_qwen` 확인 추가 (서버 106건, 단위 87건 통과, `luacheck` 0건).
+  - **대기:** 사용자가 어느 쪽을 기본값으로 쓸지 고른다 (QA-012). 선택지는 QA-012 참조.
+- **변경 파일:** `mods/ai_worldgen/castle_qwen.lua`(신규, Qwen 원본 + 1줄 수정), `mods/ai_worldgen/tests/compare_castles.lua`(신규), `mods/ai_worldgen/commands.lua`, `tools/testmods/ai_worldgen_selftest/init.lua`, `.luacheckrc`, `prompts/Qwen_lua_20261126_utm8x56zv.lua`(사용자 등록, 수정 없음)
+- **검증:** 위 결과는 순수 Lua 단위 환경 기준. **인게임 육안 확인은 미검증** (두 명령어로 직접 비교 필요).
 
 ## 마일스톤 현황 (요건서 9장)
 
@@ -164,7 +200,7 @@
 | M0 환경 | Luanti/VoxeLibre 설치, Git, luacheck, 노드명 확정 | 완료 (DEV-005) | ORD-003, ORD-004 |
 | M1 뼈대 | mod.conf, init, config, compat, nodes, commands 스켈레톤 | 완료 (DEV-006) | ORD-003, ORD-006 |
 | M2 기하 | geometry.lua 전 함수, 단위 테스트, `/test_geometry` | 완료, 인게임 육안 미검증 (DEV-006) | ORD-003 |
-| M3 성곽 | structures.castle + `/spawn_castle` | 기준본 완료(DEV-007), 인게임 육안 미검증. Qwen 구현본 대기 (ORD-012) | ORD-011, ORD-012 |
+| M3 성곽 | structures.castle + `/spawn_castle` | 기준본 완료(DEV-007), Qwen 구현본 수신 및 비교 완료(DEV-009), 사용자 선택 대기. 인게임 육안 미검증 | ORD-011, ORD-012, ORD-013 |
 | M4 지면/경계 | placement.lua(지면 보정), 청크 경계 | 대기 (`placement.lua`, `transform.lua`의 회전은 M3에서 선행 구현) | - |
 | M5 자동 배치 | mapgen.lua, 시드 재현성 | 대기 | - |
 | M6 던전/마을 | FR-8, FR-9 | 대기 | - |
@@ -189,6 +225,9 @@
 | DEC-013 | 2026-11-26 | 나선 계단이 지나가는 층 바닥 구멍을 계단 노드 위 3칸 높이까지(바닥 판 1~3칸 아래 계단), 아래 두 단은 상하좌우 이웃 칸까지 비운다. 계단 노드와 성채 벽은 지우지 않는다. | 걸어서 오르기 검사(BFS)가 발견한 결함 2건: 점프에는 머리 위 3칸 공간 필요, 대각선 이동 시 모서리 칸이 막히면 머리가 걸림. | ORD-011 |
 | DEC-014 | 2026-11-26 | `geometry.battlements`의 톱니 패턴을 양 끝 대칭으로 바꾸고 `cylinder_battlements`를 추가한다. | 90도 회전해도 성가퀴 모양이 같아야 회전 일치 테스트가 정확하다. 기존 테스트는 모두 통과. | ORD-011 |
 | DEC-015 | 2026-11-26 | `param2` 규약(횃불 wallmounted는 횃불에서 벽 쪽을 가리킴, 계단 facedir은 오르는 방향)은 엔진의 `wallmounted_to_dir`/`facedir_to_dir`로 서버 통합 테스트에서 직접 확인한다. | 문서 해석에만 의존하지 않기 위해. 횃불 24개가 모두 벽에 접하고 계단이 성채 쪽으로 오름을 확인. | ORD-011 |
+| DEC-016 | 2026-11-26 | Qwen 원본(`prompts/Qwen_lua_...lua`)은 수정 없이 보관하고, 실행 가능한 `mods/ai_worldgen/castle_qwen.lua`는 **크래시를 일으키는 `geometry.arch` 호출 1줄만** 고친다. 그 외 결함은 고치지 않고 그대로 비교한다. | 사용자가 "두 가지를 모두 보여주고 고르겠다"고 했으므로, 에이전트가 Qwen 코드를 임의로 개선하면 비교가 왜곡된다. 크래시만 고쳐야 설계 품질을 평가할 수 있다. | ORD-013 |
+| DEC-017 | 2026-11-26 | 두 성곽은 `/spawn_castle`(기준본)과 `/spawn_castle_qwen`(Qwen)으로 같은 배치/검증 흐름에서 생성한다. 공장 함수 `make_spawn_castle_command`로 중복을 없앴다. | 게임에서 나란히 비교하려면 같은 위치 계산과 `with_voxelmanip`을 써야 공정하다. | ORD-013 |
+| DEC-018 | 2026-11-26 | `.luacheckrc`에서 `prompts/**`는 검사 제외하고, `castle_qwen.lua`는 스타일 경고(611, 631)만 제외한다. | Qwen 원문을 보존하기 위해. 실질 경고(미사용 변수, 전역 접근)는 계속 검사한다. | ORD-013 |
 
 ## 공통 제약 (사용자 기본 규칙)
 
@@ -208,8 +247,8 @@
 | 최소 지원 버전 | **결정: 5.9 이상** | ORD-005 |
 | `DOC`/`DOCS` 폴더 통합 | 미결 | ORD-007, QA-007 |
 | M3 성곽 알고리즘 작성 주체 | **결정: Qwen4-Max에 요청** (에이전트 구현은 비교용 기준본) | ORD-012, QA-008 |
-| Qwen 응답 코드 (`castle_qwen.lua`) | 수신 대기 | QA-011, 요청서: `prompts/qwen_M3_castle_request.md` |
-| 기준본 vs Qwen 구현 중 `/spawn_castle` 기본값 | 미결 | Qwen 코드 수신 후 비교, 인게임 확인 뒤 사용자 결정 |
+| Qwen 응답 코드 | **수신 완료** (`prompts/Qwen_lua_20261126_utm8x56zv.lua`) | QA-011 |
+| 기준본 vs Qwen 구현 중 `/spawn_castle` 기본값 | **사용자 선택 대기** | ORD-013, QA-012. `/spawn_castle`(기준본), `/spawn_castle_qwen`으로 직접 비교 |
 | 인게임 육안 검증 (`/test_geometry`, 나선 계단 보행) | 사용자 확인 대기 | QA-009 |
 | 인게임 육안 검증 (`/spawn_castle`, 4방향, 횃불/문/계단 모양) | 사용자 확인 대기 | QA-010, `tests/MANUAL_TEST_M3.md` |
 | `prompts/qwen_M3_castle_request.md` (Qwen 요청서) | 유지 (ORD-012 산출물) | 오더 ORD-012에 따라 작성한 정식 문서. 충돌 아님 |
@@ -220,4 +259,4 @@
 
 ---
 
-<!-- 새 오더는 "전체 현황 요약" 표와 "오더 상세" 섹션 양쪽에 ORD-013부터 이어서 추가한다. -->
+<!-- 새 오더는 "전체 현황 요약" 표와 "오더 상세" 섹션 양쪽에 ORD-014부터 이어서 추가한다. -->

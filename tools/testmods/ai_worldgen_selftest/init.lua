@@ -250,6 +250,30 @@ local function run_castle_tests()
     player_yaw = 0
 end
 
+-- /spawn_castle_qwen (ORD-012): Qwen 구현본이 명령어로 동작하고 /undo_last 로 복구되는지만 확인한다.
+-- 성곽의 세부 품질 비교는 tests/compare_castles.lua 가 담당한다.
+local function run_qwen_castle_tests()
+    local ok, message = run_command("spawn_castle_qwen", "up")
+    report(ok == false and tostring(message):find("사용법", 1, true) ~= nil,
+        "spawn_castle_qwen 잘못된 인자는 사용법 안내")
+
+    -- 성 남쪽 벽의 높이 3 지점으로 생성 여부를 본다. (코너 망루와 성문에서 모두 떨어진 x+12)
+    local wall_x, wall_y, wall_z = CASTLE_ORIGIN.x + 12, CASTLE_ORIGIN.y + 3, CASTLE_ORIGIN.z + 1
+    local before = node_name_at(wall_x, wall_y, wall_z)
+
+    local started = core.get_us_time()
+    ok, message = run_command("spawn_castle_qwen", "s")
+    local elapsed_ms = (core.get_us_time() - started) / 1000
+    core.log("action", "[SELFTEST] spawn_castle_qwen s 출력: " .. tostring(message))
+    report(ok == true, "spawn_castle_qwen s 성공")
+    report(elapsed_ms < CASTLE_TIME_LIMIT_MS, string.format("spawn_castle_qwen 1초 이내 (%.0f ms)", elapsed_ms))
+    report(node_name_at(wall_x, wall_y, wall_z) == "mcl_core:stonebrick", "Qwen 성곽 남쪽 벽이 생성됨")
+
+    ok = run_command("undo_last", "")
+    report(ok == true, "Qwen 성곽 undo_last 성공")
+    report(node_name_at(wall_x, wall_y, wall_z) == before, "Qwen 성곽 undo_last 로 원래대로 복구")
+end
+
 local function run_tests()
     install_fake_player()
 
@@ -263,6 +287,7 @@ local function run_tests()
 
     -- 2) 성곽 (M3): 4방향, 기본 방향, 인자 오류, 시간 제한, undo
     run_castle_tests()
+    run_qwen_castle_tests()
 
     -- 2-1) 아직 구현되지 않은 명령어는 안내만 하고 크래시하지 않는다
     ok, message = run_command("spawn_dungeon", "")

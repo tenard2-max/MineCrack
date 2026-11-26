@@ -27,7 +27,8 @@
 | DEV-005 | 2026-11-26 | M0 | VoxeLibre 0.93 확보, 노드 별칭 20개 검증, Git/luacheck/LICENSE, 헤드리스 셀프테스트 환경, Qwen 프롬프트 팩 (커밋 `761db49`) | 완료 | ORD-001, 002, 003, 004, 006 | - |
 | DEV-006 | 2026-11-26 | M1, M2 | 모드 뼈대(init, config, compat, nodes, log, commands), `geometry.lua` 9개 헬퍼, 단위 테스트 46건, `/test_geometry` (커밋 `f379010`) | 완료 (인게임 육안 미검증) | ORD-001, 003, 005, 006 | QA-008 |
 | DEV-007 | 2026-11-26 | M3 | 성곽 `structures.castle`(기준본), 4방향 변환 `transform.lua`, 배치 계산 `placement.lua`, `/spawn_castle`, 단위 테스트 87건, 서버 통합 테스트 100건 | 완료 (인게임 육안 미검증) | ORD-001, 002, 011 | QA-008, QA-010 |
-| DEV-008 | 2026-11-26 | M3 | Qwen4-Max 성곽 요청서 `prompts/qwen_M3_castle_request.md` 작성 (로컬 위치 + 내용, 수락 기준, 비교 방식) | 완료 (Qwen 응답 대기) | ORD-002, 012 | QA-008, QA-011 |
+| DEV-008 | 2026-11-26 | M3 | Qwen4-Max 성곽 요청서 `prompts/qwen_M3_castle_request.md` 작성 (로컬 위치 + 내용, 수락 기준, 비교 방식) | 완료 | ORD-002, 012 | QA-008, QA-011 |
+| DEV-009 | 2026-11-26 | M3 | Qwen 성곽 검토, 크래시 1줄 수정본 통합, `/spawn_castle_qwen`, 비교 도구 `compare_castles.lua` | 완료 (사용자 선택 대기, 인게임 육안 미검증) | ORD-012, 013 | QA-011, QA-012 |
 
 ## 상세 내역
 
@@ -134,7 +135,23 @@
   - 에이전트 기준본(`structures.lua`)은 Qwen에게 보여주지 않도록 문서에 명시 (독립 비교).
 - **변경 파일:** `prompts/qwen_M3_castle_request.md` (신규)
 - **검증:** 문서 내용의 `geometry`/`transform` 시그니처와 좌표 규약을 당시 코드와 대조. Qwen 응답이 없어 요청서의 실효성은 **미검증**.
-- **대기:** 사용자가 Qwen 응답 코드를 `mods/ai_worldgen/castle_qwen.lua`로 저장하면 (QA-011) 단위 테스트 연결, 구현 선택 설정 추가, 기준본과 비교를 진행한다.
+- **결과:** 사용자가 Qwen 응답을 `prompts/Qwen_lua_20261126_utm8x56zv.lua`로 등록 (QA-011). 검토는 DEV-009.
+
+### DEV-009 — Qwen 성곽 검토와 두 구현 비교
+
+- **마일스톤:** M3 / **관련:** ORD-013, ORD-012, QA-011, QA-012, DEC-016~018
+- **내용:**
+  - Qwen 파일을 코드 검토 후 `mods/ai_worldgen/castle_qwen.lua`로 복사 (원본과 해시 일치 확인), 원본은 `prompts/`에 수정 없이 보관.
+  - 비교 도구 `tests/compare_castles.lua` 작성: 요청서의 수락 기준 A1~A7과 눈에 보이는 요소 B1~B2, 유리창 수, 노드 수, 시간을 3개 변형(기준본, Qwen 원본, Qwen 크래시 1줄 수정)에 같은 방식으로 적용. Qwen이 크래시해도 끝까지 비교하도록 정보 수집을 `pcall`로 보호.
+  - 비교 도구 자체의 거짓 양성을 발견해 수정: B1(성가퀴 톱니) 검사 범위에 망루가 섞여 Qwen이 잘못 통과했음. 양 끝 10칸 제외로 수정 후 재실행.
+  - **발견 1 (치명):** Qwen 원본은 항상 에러. `geometry.arch(ctx, wbox(...), arch_axis, air)`에서 다중 반환값이 인자 중간에서 첫 값만 남아 `arch`가 잘못된 인자를 받음. → 해당 호출을 `local gate_p1, gate_p2 = wbox(...)`로 분리하는 1줄 수정만 적용 (DEC-016).
+  - **발견 2 (수정 후에도 남음):** 망루가 발자국 밖으로 튀어나옴(1840칸), 성채 출입구가 벽 2칸 중 1칸만 뚫려 성채 진입 불가(직접 확인: `lz=12` 문, `lz=13` 벽), 성가퀴 톱니 없음, 성문이 네모 구멍. 상세는 `USER_ORDERS.md` ORD-013.
+  - `commands.lua`: 성곽 명령어를 공장 함수 `make_spawn_castle_command`로 일반화하고 `/spawn_castle_qwen` 추가 (DEC-017).
+  - 헤드리스 서버 테스트에 `/spawn_castle_qwen` 검증 추가. 첫 시도에서 검사 위치가 Qwen 망루 안이라 1건 실패 → 위치 수정 후 통과. (코드 문제가 아닌 테스트 위치 문제)
+  - `.luacheckrc`: `prompts/**` 제외, `castle_qwen.lua`는 스타일 경고만 제외 (DEC-018).
+- **변경 파일:** `mods/ai_worldgen/castle_qwen.lua`(신규), `mods/ai_worldgen/tests/compare_castles.lua`(신규), `mods/ai_worldgen/commands.lua`, `tools/testmods/ai_worldgen_selftest/init.lua`, `.luacheckrc`, `DOCS/*`
+- **검증:** 단위 테스트 87건 통과, 서버 통합 테스트 106건 통과(실패 0), `luacheck` 경고 0건. 비교 결과는 순수 Lua 환경 기준이며 **인게임 육안 확인은 미검증**.
+- **남은 이슈:** 사용자가 기본 구현을 선택해야 함 (QA-012). Qwen 채택 시 결함 5건을 환류 프롬프트로 수정 요청 후 재비교.
 
 ## 파일별 인덱스 (변경 이력 역추적용)
 
@@ -155,10 +172,14 @@
 | `mods/ai_worldgen/tests/test_structures.lua`, `test_transform.lua`, `test_placement.lua`, `walk.lua`, `MANUAL_TEST_M3.md` | DEV-007 |
 | `mods/ai_worldgen/geometry.lua`, `commands.lua`, `config.lua`, `settingtypes.txt` (M3 수정) | DEV-007 |
 | `prompts/qwen_M3_castle_request.md` | DEV-008 |
-| `mods/ai_worldgen/castle_qwen.lua` | (Qwen 응답 수신 후 생성 예정, QA-011) |
+| `mods/ai_worldgen/castle_qwen.lua` | DEV-009 (Qwen 원본 + 크래시 1줄 수정) |
+| `prompts/Qwen_lua_20261126_utm8x56zv.lua` | (사용자 등록 Qwen 원본, 수정 없음) |
+| `mods/ai_worldgen/tests/compare_castles.lua` | DEV-009 |
+| `mods/ai_worldgen/commands.lua` (`/spawn_castle_qwen`) | DEV-009 |
+| `.luacheckrc`, `tools/testmods/ai_worldgen_selftest/init.lua` (Qwen 항목) | DEV-009 |
 | `tools/testmods/ai_worldgen_selftest/init.lua` (M3 검증 추가) | DEV-007 |
 | `mods/ai_worldgen/LICENSE`, `CREDITS.md` | DEV-005 |
 
 ---
 
-<!-- 새 작업은 인덱스 표, 상세 내역, 파일별 인덱스에 DEV-009부터 이어서 추가한다. -->
+<!-- 새 작업은 인덱스 표, 상세 내역, 파일별 인덱스에 DEV-010부터 이어서 추가한다. -->
