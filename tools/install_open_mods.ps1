@@ -81,6 +81,41 @@ if (Test-Path $ExtraTextures) {
     }
 }
 
+# 1-3) 셰이더 설정 세트 (Luanti 5.18 내장 셰이더의 클라이언트 설정). 이미 있는 값도 이 값으로 덮어쓴다.
+#      Luanti 가 켜져 있으면 종료 시 설정을 다시 쓰므로, 실행 중이 아닐 때 적용한다.
+#      메인 메뉴 > 설정 > 그래픽과 소리 에서 개별로 바꿀 수 있다.
+$ShaderSettings = [ordered]@{
+    "enable_post_processing"      = "true"   # 후처리(블룸, 노출, 체적광의 전제)
+    "enable_bloom"                = "true"
+    "enable_volumetric_lighting"  = "true"
+    "enable_auto_exposure"        = "true"
+    "enable_dynamic_shadows"      = "true"
+    "shadow_map_max_distance"     = "140"
+    "shadow_map_texture_size"     = "2048"
+    "shadow_filters"              = "1"
+    "shadow_soft_radius"          = "5"
+    "enable_translucent_foliage"  = "true"
+    "enable_water_reflections"    = "true"
+    "enable_waving_water"         = "true"
+    "enable_waving_plants"        = "true"
+    "enable_waving_leaves"        = "false" # 동적 그림자와 함께 쓰면 제약이 있어 끔
+    "mip_map"                     = "true"  # 고해상도 텍스처의 먼 거리 깜박임 완화
+    "trilinear_filter"            = "true"
+    "anisotropic_filter"          = "true"
+}
+if (-not (Get-Process -Name luanti -ErrorAction SilentlyContinue)) {
+    $ConfPath = Join-Path $LuantiRoot "luanti.conf"
+    $Existing = if (Test-Path $ConfPath) { @(Get-Content $ConfPath) } else { @() }
+    foreach ($Key in $ShaderSettings.Keys) {
+        $Existing = @($Existing | Where-Object { $_ -notmatch "^\s*$Key\s*=" })
+        $Existing += "$Key = $($ShaderSettings[$Key])"
+    }
+    $Existing | Set-Content $ConfPath -Encoding ASCII
+    Write-Host "셰이더 설정 세트 적용 ($($ShaderSettings.Count)개)"
+} else {
+    Write-Warning "Luanti 가 실행 중이라 셰이더 설정을 건너뜁니다. 종료한 뒤 다시 실행하세요."
+}
+
 # 2) 모드 연결: 폴더 이름 = 모드 이름 (모드팩은 안쪽 모드 이름을 모아 둔다)
 $ModsDir = Join-Path $LuantiRoot "mods"
 New-Item -ItemType Directory -Force $ModsDir | Out-Null
@@ -118,7 +153,8 @@ $Profiles = @{
             "dungeon_loot_chests", "simple_ruins", "simple_ruins_shipwrecks", "castle", "castle_farming",
             "castle_gates", "castle_lighting", "castle_masonry", "castle_shields", "castle_storage",
             "castle_tapestries", "castle_weapons", "crafting_bench", "orbs_of_time", "ropes", "anvil",
-            "unifieddyes", "lootchests", "lootchests_default", "magic_materials")
+            "unifieddyes", "lootchests", "lootchests_default", "magic_materials",
+            "voxelibre_shader_preset_port")   # VoxeLibre 에는 같은 프리셋이 내장돼 있어 MTG 월드에만 켠다
     }
 }
 
