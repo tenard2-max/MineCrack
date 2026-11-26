@@ -27,7 +27,12 @@ function MockVoxelArea:index(x, y, z)
 end
 
 -- 테스트에서 쓰는 노드 id 표. 0 은 공기.
-helpers.ids = { air = 0, stone = 1, wall = 2, floor = 3, roof = 4, step = 5, pillar = 6 }
+-- geometry 테스트용(stone~pillar)과 구조물(성곽) 테스트용(stonebrick~door_wood_top) 별칭을 함께 둔다.
+helpers.ids = {
+    air = 0, stone = 1, wall = 2, floor = 3, roof = 4, step = 5, pillar = 6,
+    stonebrick = 7, cobble = 8, planks = 9, glass = 10,
+    torch_wall = 11, stair_stonebrick = 12, door_wood_bottom = 13, door_wood_top = 14,
+}
 
 --- 새 ctx 를 만든다. 버퍼는 전부 공기(0)로 초기화된다.
 -- min_edge, max_edge 를 생략하면 (0,0,0)~(15,15,15) 영역.

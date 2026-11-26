@@ -150,6 +150,8 @@ end
 --- 성가퀴(톱니 모양 난간).
 -- p1, p2 의 x/z 범위의 테두리를, 둘 중 높은 y 높이에 한 줄로 만든다.
 -- step 노드 간격으로 "블록, 틈"을 번갈아 배치하고, 네 모서리는 항상 채운다.
+-- 패턴은 각 변의 양 끝에서 대칭으로 센다. (가까운 끝으로부터의 거리 기준)
+-- 그래서 구조물을 90도 돌려도 모양이 똑같다. (블루프린트 회전 일관성)
 function geometry.battlements(ctx, p1, p2, node_id, step)
     local x1, _, z1, x2, y2, z2 = normalize_box(p1, p2)
     step = max(1, floor(step or 1))
@@ -164,16 +166,43 @@ function geometry.battlements(ctx, p1, p2, node_id, step)
 
     -- x 방향 두 변 (모서리 포함)
     for x = x1, x2 do
-        if (x - x1) % period < step or x == x2 then
+        if min(x - x1, x2 - x) % period < step then
             place(x, z1)
             if z2 ~= z1 then place(x, z2) end
         end
     end
     -- z 방향 두 변 (모서리는 이미 처리했으므로 제외)
     for z = z1 + 1, z2 - 1 do
-        if (z - z1) % period < step then
+        if min(z - z1, z2 - z) % period < step then
             place(x1, z)
             if x2 ~= x1 then place(x2, z) end
+        end
+    end
+    return written
+end
+
+--- 원통형 탑 꼭대기의 성가퀴.
+-- center, radius 인 탑의 바깥 테두리 칸(cylinder_tower 의 벽과 같은 칸)에서,
+-- (dx + dz) 가 짝수인 칸에만 블록을 놓아 체크무늬 톱니를 만든다.
+-- 이 규칙은 90도 회전해도 같아서 블루프린트 회전과 잘 맞는다.
+-- y 는 성가퀴를 놓을 높이(보통 탑 지붕 바로 위).
+function geometry.cylinder_battlements(ctx, center, radius, y, node_id)
+    local cx, cz = round(center.x), round(center.z)
+    local cy = round(y)
+    radius = max(1, round(radius))
+
+    local outer_limit = radius * radius + radius
+    local inner_radius = radius - 1
+    local inner_limit = inner_radius >= 1 and (inner_radius * inner_radius + inner_radius) or -1
+
+    local written = 0
+    for dx = -radius, radius do
+        for dz = -radius, radius do
+            local distance_sq = dx * dx + dz * dz
+            local on_ring = distance_sq <= outer_limit and distance_sq > inner_limit
+            if on_ring and (dx + dz) % 2 == 0 and set_voxel(ctx, cx + dx, cy, cz + dz, node_id) then
+                written = written + 1
+            end
         end
     end
     return written

@@ -1,0 +1,149 @@
+# 개발 내역 인덱스 (DEV_HISTORY)
+
+실제로 수행한 개발 작업을 **검색과 추적이 쉽도록 인덱스 형태**로 누적하는 문서다.
+오더는 `USER_ORDERS.md`, 질문과 답변은 `QA_LOG.md`에 있으며, 이 문서는 `DEV-###`로 두 문서와 연결한다.
+
+> 역할 구분
+> - `USER_ORDERS.md`: 사용자 오더와 그 결과 요지 (기준 문서)
+> - `QA_LOG.md`: 질문과 답변
+> - `DEV_HISTORY.md` (이 문서): 작업 단위별 상세 개발 내역 인덱스
+
+## 운영 규칙
+
+1. 작업 단위(기능, 마일스톤 일부, 환경 변경, 문서 변경)를 끝낼 때마다 `DEV-###`를 추가한다 (번호 연속, 삭제 금지).
+2. 각 항목에는 일시, 마일스톤, 관련 `ORD`/`QA`, 요건서 항목(FR/AC), 변경 파일, 검증 결과, 남은 이슈를 적는다.
+3. 검증하지 못한 항목은 `미검증`으로 표시한다 (특히 인게임 육안 확인).
+4. 항목을 추가하면 아래 인덱스 표와 `파일별 인덱스`를 함께 갱신하고, `USER_ORDERS.md`의 해당 오더 `개발 결과`에도 요지를 반영한다.
+5. 진행 중인 작업은 상태를 `진행중`으로 두고, 끝나면 `완료`로 바꾼다.
+
+## 개발 내역 인덱스
+
+| ID | 일시 | 마일스톤 | 작업 | 상태 | 관련 오더 | 관련 QA |
+| --- | --- | --- | --- | --- | --- | --- |
+| DEV-001 | 2026-11-26 | 계획 | 요건서 v0.2 검토, 단계별 계획 수립, 범위 합의 | 완료 | ORD-001, 003, 005, 006 | QA-001, 003, 004, 005 |
+| DEV-002 | 2026-11-26 | M0 | 개발 환경 확인 및 도구 설치 (Luanti 5.18.0, Lua 5.4.6) | 완료 (일부 잔여) | ORD-004 | QA-002, 006 |
+| DEV-003 | 2026-11-26 | 관리 | 문서 관리 체계 수립 (`DOCS/USER_ORDERS.md`) | 완료 | ORD-007, 008 | - |
+| DEV-004 | 2026-11-26 | 관리 | Q&A 로그, 개발 내역 인덱스 문서 생성 | 완료 | ORD-009, 010 | QA-007 |
+| DEV-005 | 2026-11-26 | M0 | VoxeLibre 0.93 확보, 노드 별칭 20개 검증, Git/luacheck/LICENSE, 헤드리스 셀프테스트 환경, Qwen 프롬프트 팩 (커밋 `761db49`) | 완료 | ORD-001, 002, 003, 004, 006 | - |
+| DEV-006 | 2026-11-26 | M1, M2 | 모드 뼈대(init, config, compat, nodes, log, commands), `geometry.lua` 9개 헬퍼, 단위 테스트 46건, `/test_geometry` (커밋 `f379010`) | 완료 (인게임 육안 미검증) | ORD-001, 003, 005, 006 | QA-008 |
+| DEV-007 | 2026-11-26 | M3 | 성곽 `structures.castle`, 4방향 변환 `transform.lua`, 배치 계산 `placement.lua`, `/spawn_castle`, 단위 테스트 87건, 서버 통합 테스트 100건 | 완료 (인게임 육안 미검증) | ORD-001, 002, 011 | QA-008, QA-010 |
+
+## 상세 내역
+
+### DEV-001 — 요건서 검토 및 계획 합의
+
+- **마일스톤:** 계획
+- **내용:**
+  - `DOC/[개발 요건서 v0.2] ...md` 전체 검토. 접수 시점 워크스페이스에는 요건서 외 코드 없음.
+  - 8단계(M0~M7) 계획과 기술 스택 예외(Lua) 설명 후 사용자 확인.
+  - 확정: 1차 범위 M0~M2, 최소 버전 5.9, 개발 폴더 `mods/ai_worldgen`.
+- **변경 파일:** 없음
+- **검증:** 해당 없음
+
+### DEV-002 — 개발 환경 확인 및 도구 설치
+
+- **마일스톤:** M0
+- **내용:**
+  - 기존 도구 확인: Git 2.54.0, Python 3.14.5. Lua, luacheck, Luanti는 없었음.
+  - winget으로 **Luanti 5.18.0**(`LuantiTeam.Luanti`), **Lua 5.4.6**(`DEVCOM.Lua`) 설치. 시스템 설치 승인 카드를 통해 진행.
+  - 설치 직후 PATH에서 `lua -v`로 Lua 5.4.6 동작 확인.
+- **잔여 작업:** Luanti 실행 파일/데이터 폴더 위치 확인, VoxeLibre 확보와 노드명 검증, `git init`, luacheck, `.luacheckrc`, 빈 모드 로드 확인 (DEV-005에서 진행)
+- **변경 파일:** 시스템 설치 (프로젝트 파일 변경 없음)
+- **검증:** Lua 실행 확인 완료. Luanti 실행과 모드 로드는 **미검증**
+
+### DEV-003 — 문서 관리 체계 수립
+
+- **마일스톤:** 관리
+- **내용:** `DOCS/USER_ORDERS.md`를 오더와 개발 결과를 함께 보는 단일 기준 문서로 구성. 오더 ORD-001~008 소급 기록. 별도 `DEV_LOG.md`는 한때 존재했으나 ORD-008에 따라 통합 후 삭제.
+- **변경 파일:** `DOCS/USER_ORDERS.md`
+- **검증:** 파일 존재 확인
+
+### DEV-004 — Q&A 로그와 개발 내역 인덱스 문서 생성
+
+- **마일스톤:** 관리
+- **내용:**
+  - `DOCS/QA_LOG.md` 생성: 지금까지의 질문과 답변 QA-001~007 소급 기록.
+  - `DOCS/DEV_HISTORY.md` 생성 (이 문서): DEV-001~005 인덱스.
+  - `USER_ORDERS.md`에 ORD-009, ORD-010과 문서 간 연결 규칙 추가.
+- **변경 파일:** `DOCS/QA_LOG.md`, `DOCS/DEV_HISTORY.md`, `DOCS/USER_ORDERS.md`
+- **검증:** 파일 존재 확인
+
+### DEV-005 — M0 개발 환경 구성 완료
+
+- **마일스톤:** M0 / **작업 주체:** [ai_worldgen M0~M2 개발](c828cc03-40e8-45e5-9bba-0f5a7544c3f8) / **커밋:** `761db49`
+- **내용:**
+  - VoxeLibre 0.93 소스를 `third_party/`에 받음 (저장소에는 포함하지 않음).
+  - 요건서 8장 별칭 표 노드 20개를 `register_node` 검색으로 검증 (`tools/verify_nodes.py`). 문(`door_wood_bottom`/`door_wood_top`)과 벽 횃불(`torch_wall`)은 별도 노드라 별칭을 분리.
+  - `git init`, `.gitignore`, `.luacheckrc`, `luacheck.exe`(`tools/bin`), GPLv3 `LICENSE`, `CREDITS.md` 준비.
+  - 헤드리스 셀프테스트 환경: `tools/run_selftest.ps1`, `tools/testmods/ai_worldgen_selftest` (서버 모드로 VoxeLibre 월드를 띄워 명령어 로직을 자동 점검).
+  - Qwen4-Max 연계용 `prompts/context_pack.md`, `prompts/feature_request_template.md` (ORD-002 일부 이행).
+- **변경 파일:** `.gitignore`, `.luacheckrc`, `README.md`, `tools/*`, `prompts/*`, `mods/ai_worldgen/LICENSE`, `mods/ai_worldgen/CREDITS.md`
+- **검증:** 실제 서버에서 별칭 20개 모두 1순위 노드로 해석(폴백 0건). 모드 로드 에러 0건 확인.
+
+### DEV-006 — M1 뼈대 + M2 기하 헬퍼 완료
+
+- **마일스톤:** M1, M2 / **작업 주체:** [ai_worldgen M0~M2 개발](c828cc03-40e8-45e5-9bba-0f5a7544c3f8) / **커밋:** `f379010`
+- **내용:**
+  - M1: `mod.conf`, `init.lua`(모듈 주입 `import` 방식), `config.lua`, `compat.lua`, `nodes.lua`(폴백 체인, 누락 1회 로그), `log.lua`, `commands.lua`(`with_voxelmanip` 래퍼, `/ai_debug`, `/clear_area`, `/undo_last`, `/spawn_*` 안내 스텁), `settingtypes.txt`.
+  - M2: `geometry.lua`에 `fill_box`, `fill_hollow_box`, `battlements`, `spiral_stair`, `carve_box`, `arch`, `cylinder_tower`, `pyramid_roof`, `in_area` + 추가 `fill_sphere`. `/test_geometry`와 `geometry_demo.lua`로 시연 구조물 생성.
+  - 단위 테스트: `tests/` (compat, config, nodes, geometry, 공통 헬퍼, 러너).
+- **요건서와 다르게 구현한 부분:**
+  - `calc_lighting`은 맵젠 VoxelManip 전용이라 명령어에서는 `write_to_map(true)`로 조명 자동 계산.
+  - `register_on_generated`는 메인 환경 `(minp, maxp, blockseed)`, 맵젠 환경 `(vmanip, ...)` — `compat.lua`가 두 형태 모두 수용.
+  - `require` 대신 `init.lua`가 주입하는 `import` 사용 (모드 환경에서 `require` 불가).
+- **변경 파일:** `mods/ai_worldgen/{mod.conf,init,config,compat,nodes,log,commands,geometry,geometry_demo}.lua`, `settingtypes.txt`, `mods/ai_worldgen/tests/*`
+- **검증:**
+  - 단위 테스트 46건 통과, `luacheck` 경고 0건.
+  - 헤드리스 서버 통합 테스트 18건 통과 (실패 0): `/ai_debug`, `/test_geometry`(약 17ms), `/undo_last` 복구 일치, `/clear_area` 인자 검증, 시연 구조물 노드 확인.
+  - **미검증:** 인게임 육안 확인, 나선 계단 보행 가능 여부 (단위 테스트는 인접성과 머리 위 공간까지만 확인).
+- **남은 이슈:** `DOCS/` 폴더가 아직 Git에 커밋되지 않음. (DEV-007 커밋에 포함)
+
+### DEV-007 — M3 성곽 (FR-4) 완료
+
+- **마일스톤:** M3 / **작업 주체:** [ai_worldgen M0~M2 개발](c828cc03-40e8-45e5-9bba-0f5a7544c3f8) / **커밋:** `feat: M3 성곽 structures.castle와 /spawn_castle` (DOCS 포함)
+- **오더/질문:** ORD-011 ("다음단계 진행해", 성곽은 에이전트 직접 작성), QA-008 해소, QA-010 신규
+- **내용:**
+  - `structures.lua`(신규): `castle(ctx, origin, opts)`. 버퍼 전용(vm, 플레이어 의존 없음), `{minp, maxp}`와 `details`(레이아웃, 계단 노드, 횃불, 문) 반환. 기본 40x40x25, `opts.size/height/facing`. 외벽(두께 3), 코너 망루 4개(반지름 4, 성가퀴, 창), 아치 성문(폭 5, 높이 7), 3층 성채(16x16, 층고 6), 내부 나선 계단(반지름 3, 지붕까지), 창, 횃불 24개, 성가퀴. 크기별 치수는 `castle_layout`에서 한 번에 계산. 부분 단계 함수(`build_ground`, `build_curtain_wall`, `build_gate`, `build_towers`, `build_keep_*`, `build_courtyard_torches`)로 분리.
+  - `transform.lua`(신규): 방향 정규화(n/north/북 등), 시계 방향 90도 회전 횟수 `turns`, `rotate_cell`/`rotate_dir`/`rotate_angle`, `facedir`/`wallmounted` 회전. 4방향을 청사진 하나로 처리 (DEC-010).
+  - `placement.lua`(신규, 순수 함수): `cardinal_from_yaw`, `footprint_ahead`(가장 가까운 변이 전방 20칸), `gate_facing_toward_player` (DEC-011). M4에서 지면 보정을 여기에 추가.
+  - `commands.lua`: `/spawn_castle [n|e|s|w]` 구현 (`with_voxelmanip` 사용, `/undo_last` 지원, 1초 초과 시 경고, 잘못된 인자는 사용법).
+  - `geometry.lua`: `battlements` 양 끝 대칭 패턴, `cylinder_battlements` 추가 (DEC-014).
+  - `config.lua`, `settingtypes.txt`: `castle_size` 최소 32, `castle_height` 최소 20 (DEC-009).
+  - 테스트: `tests/test_structures.lua`(신규), `test_transform.lua`(신규), `test_placement.lua`(신규), `walk.lua`(신규, 걸어서 도달 가능성 BFS 검사기), `test_geometry.lua`/`helpers.lua`/`run.lua` 보강. 수동 확인 절차 `tests/MANUAL_TEST_M3.md`(신규).
+  - 헤드리스 통합 테스트(`tools/testmods/ai_worldgen_selftest`): `/spawn_castle` 4방향과 기본값, 잘못된 인자, 시간 제한, `/undo_last` 복구, 횃불 부착(엔진 `wallmounted_to_dir`), 계단 방향(`facedir_to_dir`), 문 위/아래 노드, 범위 밖 비침범.
+- **개발 중 발견하고 고친 결함 (보행 BFS 테스트가 잡음, DEC-013):**
+  - 나선 계단의 점프에는 머리 위 3칸이 필요한데 층 바닥 구멍이 2칸 높이만 뚫려 있어 2층에서 막힘 → 구멍을 3칸 높이까지 확대.
+  - 대각선으로 꺾이는 구간에서 모서리 칸이 바닥 판에 막혀 3층에서 막힘 → 아래 두 단은 상하좌우 이웃 칸까지 비움 (계단 노드와 벽은 보존).
+- **요건서와 다르게 구현한 부분:** 크기 하한 상향(DEC-009), 평지 가정(DEC-012), 배치 규칙(DEC-011), 성곽을 Qwen이 아닌 에이전트가 작성 (QA-008).
+- **변경 파일:** `mods/ai_worldgen/{structures,transform,placement}.lua`(신규), `geometry.lua`, `commands.lua`, `config.lua`, `settingtypes.txt`, `mods/ai_worldgen/tests/{test_structures,test_transform,test_placement,walk}.lua`(신규), `tests/MANUAL_TEST_M3.md`(신규), `tests/{helpers,run,test_geometry}.lua`, `tools/testmods/ai_worldgen_selftest/init.lua`, `README.md`, `DOCS/*`
+- **검증:**
+  - 단위 테스트 **87건 통과**(M3 추가 41건: 변환/배치/성곽), `luacheck` **경고 0건**(22개 파일), 모든 파일 500줄 이하(최장 `structures.lua` 약 420줄).
+  - 헤드리스 서버 통합 테스트 **100건 통과**(실패 0). 성곽 생성 약 20~33ms(한도 1초). 모든 방향에서 횃불 24개가 벽에 접하고 계단이 성채 쪽으로 오름을 엔진 함수로 확인.
+  - 걸어서 지붕까지 오르기: 4방향 x 기본 크기, 그리고 최소(32x20)/홀수/대형(64x45) 크기에서 BFS로 검증. 계단 제거, 성문 막기 음성 대조군 통과.
+  - **미검증:** 인게임 육안 확인(모양, 횃불 조명, 문 개폐, 취향), 지면이 평지가 아닌 곳 (M4), Luanti 5.9 실기.
+- **남은 이슈:** `prompts/qwen_M3_castle_request.md`(이번 작업이 만들지 않은 파일, ORD-012 언급)가 워크스페이스에 있으며 커밋에서 제외함. 사용자 확인 필요.
+
+## 파일별 인덱스 (변경 이력 역추적용)
+
+| 파일 | 만들거나 수정한 작업 |
+| --- | --- |
+| `DOC/[개발 요건서 v0.2] ...md` | (사용자 제공, 수정 없음) |
+| `DOCS/USER_ORDERS.md` | DEV-003, DEV-004 |
+| `DOCS/QA_LOG.md` | DEV-004 |
+| `DOCS/DEV_HISTORY.md` | DEV-004 |
+| `DOC/커서 전달 오더.txt` | (사용자 제공 오더 원문, 수정 없음) |
+| `.gitignore`, `.luacheckrc`, `README.md`, `LICENSE` | DEV-005 |
+| `tools/*` (`verify_nodes.py`, `run_selftest.ps1`, `testmods/`, `bin/luacheck.exe`) | DEV-005 |
+| `prompts/*` (`context_pack.md`, `feature_request_template.md`) | DEV-005 |
+| `mods/ai_worldgen/mod.conf`, `init.lua`, `config.lua`, `compat.lua`, `nodes.lua`, `log.lua`, `commands.lua`, `settingtypes.txt` | DEV-006 |
+| `mods/ai_worldgen/geometry.lua`, `geometry_demo.lua` | DEV-006 |
+| `mods/ai_worldgen/tests/*` (compat, config, nodes, geometry, helpers, run) | DEV-006, 일부 DEV-007 수정 |
+| `mods/ai_worldgen/structures.lua`, `transform.lua`, `placement.lua` | DEV-007 |
+| `mods/ai_worldgen/tests/test_structures.lua`, `test_transform.lua`, `test_placement.lua`, `walk.lua`, `MANUAL_TEST_M3.md` | DEV-007 |
+| `mods/ai_worldgen/geometry.lua`, `commands.lua`, `config.lua`, `settingtypes.txt` (M3 수정) | DEV-007 |
+| `tools/testmods/ai_worldgen_selftest/init.lua` (M3 검증 추가) | DEV-007 |
+| `mods/ai_worldgen/LICENSE`, `CREDITS.md` | DEV-005 |
+
+---
+
+<!-- 새 작업은 인덱스 표, 상세 내역, 파일별 인덱스에 DEV-008부터 이어서 추가한다. -->

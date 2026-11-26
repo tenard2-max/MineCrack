@@ -130,6 +130,37 @@ function tests.battlements_step_two_makes_pairs()
     assert_equal(get(ctx, 4, 5, 0), ids.stone, "x=4 블록")
 end
 
+function tests.battlements_pattern_is_symmetric_so_rotation_keeps_the_look()
+    -- 각 변이 양 끝에서 대칭이어야 90도 돌려도 모양이 같다 (x 변과 z 변 모두)
+    for _, size in ipairs({ 7, 10, 11, 40 }) do
+        local ctx = helpers.new_ctx({ x = 0, y = 0, z = 0 }, { x = 45, y = 5, z = 45 })
+        geometry.battlements(ctx, { x = 0, y = 2, z = 0 }, { x = size - 1, y = 2, z = size - 1 }, ids.stone, 1)
+        for i = 0, size - 1 do
+            assert_equal(get(ctx, i, 2, 0), get(ctx, size - 1 - i, 2, 0), "남쪽 변 좌우 대칭 크기 " .. size)
+            assert_equal(get(ctx, 0, 2, i), get(ctx, 0, 2, size - 1 - i), "서쪽 변 대칭 크기 " .. size)
+            assert_equal(get(ctx, i, 2, 0), get(ctx, 0, 2, i), "변끼리 같은 패턴 크기 " .. size)
+            assert_equal(get(ctx, i, 2, 0), get(ctx, i, 2, size - 1), "마주보는 변도 같은 패턴 크기 " .. size)
+        end
+    end
+end
+
+function tests.cylinder_battlements_makes_checkerboard_on_the_ring_only()
+    local ctx = helpers.new_ctx({ x = -8, y = 0, z = -8 }, { x = 8, y = 10, z = 8 })
+    local written = geometry.cylinder_battlements(ctx, { x = 0, y = 0, z = 0 }, 4, 5, ids.stone)
+    assert_true(written > 4, "여러 개의 톱니")
+    assert_equal(get(ctx, 4, 5, 0), ids.stone, "(4,0) 짝수 합: 블록")
+    assert_equal(get(ctx, 3, 5, 0), ids.air, "(3,0) 안쪽 칸은 비어 있음")
+    assert_equal(get(ctx, 4, 5, 1), ids.air, "(4,1) 홀수 합: 틈")
+    assert_equal(get(ctx, 0, 5, 0), ids.air, "중심은 비어 있음")
+    assert_equal(get(ctx, 4, 4, 0), ids.air, "다른 높이에는 쓰지 않음")
+    -- 90도 회전해도 같은 모양: (dx, dz) -> (dz, -dx)
+    for dx = -4, 4 do
+        for dz = -4, 4 do
+            assert_equal(get(ctx, dx, 5, dz), get(ctx, dz, 5, -dx), "회전 대칭")
+        end
+    end
+end
+
 -- 나선 계단: 오를 수 있는지(인접, 1칸 상승, 겹침 없음, 머리 위 공간)를 검증한다.
 function tests.spiral_stair_is_climbable()
     for radius = 1, 6 do

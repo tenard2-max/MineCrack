@@ -10,8 +10,9 @@ local NUMBER_SPECS = {
     region_size     = { default = 256,  min = 64, max = 4096 },     -- 결정적 배치 격자 한 변(노드)
     max_slope       = { default = 6,    min = 0,  max = 64 },       -- 허용 높이 편차
     seed_offset     = { default = 0,    min = -2147483647, max = 2147483647 },
-    castle_size     = { default = 40,   min = 16, max = 128 },      -- 성 가로/세로
-    castle_height   = { default = 25,   min = 12, max = 64 },       -- 성 높이
+    -- 성 크기 하한: 코너 망루 4개와 중앙 성채(나선 계단 포함)가 겹치지 않고 들어가는 최소 치수
+    castle_size     = { default = 40,   min = 32, max = 128 },      -- 성 가로/세로
+    castle_height   = { default = 25,   min = 20, max = 64 },       -- 성 높이 (3층 성채가 들어가는 최소)
     max_clear_radius = { default = 64,  min = 1,  max = 128 },      -- /clear_area 반경 상한
     max_area_nodes  = { default = 4000000, min = 1000, max = 64000000 }, -- 한 번에 다룰 영역 크기 상한
 }

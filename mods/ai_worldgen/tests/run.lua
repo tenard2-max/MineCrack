@@ -15,6 +15,9 @@ package.path = table.concat({
 
 local TEST_MODULES = {
     "test_geometry",
+    "test_transform",
+    "test_placement",
+    "test_structures",
     "test_nodes",
     "test_compat",
     "test_config",

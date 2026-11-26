@@ -9,7 +9,7 @@
 | M0 환경 | 완료 (Luanti 5.18.0, VoxeLibre 0.93 소스, luacheck, Git, 노드명 검증) |
 | M1 뼈대 | 완료 (`/ai_debug`, 폴백 로그, `with_voxelmanip`) |
 | M2 기하 | 완료 코드/테스트 (`geometry.lua` 전 함수, `/test_geometry`). **인게임 육안 검증 대기** |
-| M3 성곽 | 예정 |
+| M3 성곽 | 완료 코드/테스트 (`structures.castle`, `/spawn_castle`). **인게임 육안 검증 대기** (절차: `mods/ai_worldgen/tests/MANUAL_TEST_M3.md`) |
 | M4~M7 | 예정 |
 
 ## 설치와 실행 (게임에서 직접 해 보기)
@@ -30,7 +30,12 @@
 | `/test_geometry` | geometry 헬퍼 시연 (M2 육안 검증용) |
 | `/clear_area <반경>` | 플레이어 중심 구 범위를 공기로 비움 (반경 상한 설정값, 기본 64) |
 | `/undo_last` | 마지막 작업을 직전 상태로 복구 (1회분) |
-| `/spawn_castle`, `/spawn_dungeon`, `/spawn_village` | 아직 미구현 (M3, M6) |
+| `/spawn_castle [n\|e\|s\|w]` | 플레이어 전방 20칸 앞에 40x40x25 성곽 생성. 인자는 성문이 향할 방향이고, 생략하면 성문이 플레이어를 향함. 크기와 높이는 설정 `castle_size`, `castle_height` |
+| `/spawn_dungeon`, `/spawn_village` | 아직 미구현 (M6) |
+
+**`/spawn_castle` 의 한계 (M3)**: 플레이어 **발 높이를 바닥**으로 하는 평지를 가정합니다. 지면 보정은 M4 에서 구현합니다.
+성곽 구성: 외벽, 코너 망루 4개, 성문, 3층 성채와 내부 나선 계단, 창, 횃불, 성가퀴. 네 방향은 하나의 좌표 변환(`transform.lua`)으로 만듭니다.
+인게임 확인 절차는 `mods/ai_worldgen/tests/MANUAL_TEST_M3.md` 에 있습니다.
 
 ## 개발 명령어 (프로젝트 루트, PowerShell)
 
@@ -71,7 +76,9 @@ git clone --depth 1 https://github.com/VoxeLibre/VoxeLibre third_party/VoxeLibre
 | 별칭 표의 횃불 1종 | `torch`(바닥), `torch_wall`(벽) | VoxeLibre 는 벽 횃불이 별도 노드 |
 | `mod.conf` 의 `depends = mcl_core, ...` | 전부 `optional_depends` | 노드가 없어도 폴백으로 로드되어야 함 (FR-2 AC) |
 | 모듈은 `require` | `init.lua` 가 `loadfile` 로 불러 `import` 함수를 주입 | Luanti 모드 샌드박스에서는 `require` 불가. 같은 파일이 단위 테스트에서는 `require` 로 동작 |
-| 파일 구성(5장) | `log.lua`, `geometry_demo.lua` 추가 | 로그 도구와 시연 장면을 분리해 파일을 500줄 이하로 유지 |
+| 파일 구성(5장) | `log.lua`, `geometry_demo.lua`, `transform.lua`, `placement.lua` 추가 | 로그 도구, 시연 장면, 4방향 좌표 변환, 플레이어 앞 배치 계산을 분리해 파일을 500줄 이하로 유지 |
+| `castle_size` 최소 16, `castle_height` 최소 12 | 최소 32, 최소 20 | 성채(16x16)와 3층 나선 계단, 망루가 겹치지 않고 들어가려면 이 이상 필요 (단위 테스트에서 32~128 x 20~64 전 조합 검증) |
+| 성곽 알고리즘은 Qwen 에게 의뢰(QA-008) | 에이전트가 직접 작성 | 사용자 지시 "다음단계 진행해" 에 따라 진행 |
 
 ## 라이선스
 

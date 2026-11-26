@@ -5,9 +5,18 @@
 
 local TESTER_NAME = "selftest"
 local PLAYER_POSITION = { x = 0, y = 100, z = 0 }
-local EMERGE_MIN = { x = -16, y = 80, z = -16 }
-local EMERGE_MAX = { x = 128, y = 130, z = 48 }
+local EMERGE_MIN = { x = -40, y = 80, z = -40 }
+local EMERGE_MAX = { x = 128, y = 135, z = 80 }
 local FAILSAFE_SECONDS = 300
+
+-- 가짜 플레이어가 바라보는 방향(yaw). 0 이면 +z(북)를 본다.
+local player_yaw = 0
+
+-- 성곽 기대값: 플레이어 (0,100,0), yaw 0 이므로 발자국은 x -20..19, z 20..59, 바닥 y=100 (M3 평지 가정)
+local CASTLE_ORIGIN = { x = -20, y = 100, z = 20 }
+local CASTLE_SIZE = 40
+local CASTLE_TIME_LIMIT_MS = 1000
+local GATE_OPEN_CELLS = 15  -- 폭 5 x 벽 두께 3
 
 local pass_count, fail_count = 0, 0
 
@@ -40,7 +49,10 @@ local function install_fake_player()
     local original = core.get_player_by_name
     core.get_player_by_name = function(name)
         if name == TESTER_NAME then
-            return { get_pos = function() return PLAYER_POSITION end }
+            return {
+                get_pos = function() return PLAYER_POSITION end,
+                get_look_horizontal = function() return player_yaw end,
+            }
         end
         return original(name)
     end
@@ -48,6 +60,194 @@ end
 
 local function node_name_at(x, y, z)
     return core.get_node({ x = x, y = y, z = z }).name
+end
+
+-- 성곽 발자국의 한 변(성문이 생기는 벽 두께 3칸 띠)에서 바닥 높이의 공기 칸 수를 센다.
+local GATE_STRIPS = {
+    s = { x1 = 9, x2 = 30, z1 = 0, z2 = 2 },
+    n = { x1 = 9, x2 = 30, z1 = 37, z2 = 39 },
+    w = { x1 = 0, x2 = 2, z1 = 9, z2 = 30 },
+    e = { x1 = 37, x2 = 39, z1 = 9, z2 = 30 },
+}
+
+local function count_air_in_strip(strip)
+    local count = 0
+    for x = strip.x1, strip.x2 do
+        for z = strip.z1, strip.z2 do
+            if node_name_at(CASTLE_ORIGIN.x + x, CASTLE_ORIGIN.y, CASTLE_ORIGIN.z + z) == "air" then
+                count = count + 1
+            end
+        end
+    end
+    return count
+end
+
+local function check_gate_only_on(facing, label)
+    for side, strip in pairs(GATE_STRIPS) do
+        local expected = (side == facing) and GATE_OPEN_CELLS or 0
+        report(count_air_in_strip(strip) == expected,
+            string.format("%s: %s쪽 벽 통로 칸 수 = %d", label, side, expected))
+    end
+end
+
+-- 성곽 발자국 전체를 훑어 특정 노드의 위치/param2 목록을 모은다.
+local function collect_nodes(node_name, y_min, y_max)
+    local found = {}
+    for x = CASTLE_ORIGIN.x, CASTLE_ORIGIN.x + CASTLE_SIZE - 1 do
+        for z = CASTLE_ORIGIN.z, CASTLE_ORIGIN.z + CASTLE_SIZE - 1 do
+            for y = y_min, y_max do
+                local pos = { x = x, y = y, z = z }
+                local node = core.get_node(pos)
+                if node.name == node_name then
+                    found[#found + 1] = { pos = pos, param2 = node.param2 }
+                end
+            end
+        end
+    end
+    return found
+end
+
+local function is_solid_wall(pos)
+    local name = node_name_at(pos.x, pos.y, pos.z)
+    return name ~= "air" and name ~= "ignore" and name:find("torch", 1, true) == nil
+end
+
+-- 횃불: 모든 wallmounted 횃불이 엔진 규칙(wallmounted_to_dir)이 가리키는 쪽의 벽에 붙어 있어야 한다.
+local function check_torches_attach_to_walls(label)
+    local torches = collect_nodes("mcl_torches:torch_wall", CASTLE_ORIGIN.y, CASTLE_ORIGIN.y + 24)
+    report(#torches >= 20, string.format("%s: 벽 횃불 %d개 (20개 이상)", label, #torches))
+    local detached = 0
+    for _, torch in ipairs(torches) do
+        local direction = core.wallmounted_to_dir(torch.param2)
+        local wall_pos = vector.add(torch.pos, direction)
+        if not is_solid_wall(wall_pos) then
+            detached = detached + 1
+            core.log("error", string.format("[SELFTEST] 벽에서 떨어진 횃불 (%d,%d,%d) param2=%d",
+                torch.pos.x, torch.pos.y, torch.pos.z, torch.param2))
+        end
+    end
+    report(detached == 0, string.format("%s: 모든 횃불이 벽에 붙어 있음 (떨어진 횃불 %d개)", label, detached))
+end
+
+-- 입구 계단: 노드가 성채 중심 쪽으로 올라가야 하고, 문은 아래/위 2칸이 있어야 한다.
+local function check_entrance(label)
+    local center_x = CASTLE_ORIGIN.x + (CASTLE_SIZE - 1) / 2
+    local center_z = CASTLE_ORIGIN.z + (CASTLE_SIZE - 1) / 2
+    local stairs = collect_nodes("mcl_stairs:stair_stonebrick", CASTLE_ORIGIN.y, CASTLE_ORIGIN.y)
+    report(#stairs == 3, string.format("%s: 입구 계단 노드 3개 (실제 %d)", label, #stairs))
+    for _, stair in ipairs(stairs) do
+        local direction = core.facedir_to_dir(stair.param2 % 4)
+        local to_x, to_z = center_x - stair.pos.x, center_z - stair.pos.z
+        local toward_center
+        if math.abs(to_x) > math.abs(to_z) then
+            toward_center = { x = to_x > 0 and 1 or -1, z = 0 }
+        else
+            toward_center = { x = 0, z = to_z > 0 and 1 or -1 }
+        end
+        report(direction.x == toward_center.x and direction.z == toward_center.z,
+            string.format("%s: 계단 (%d,%d) 이 성채 쪽으로 오름", label, stair.pos.x, stair.pos.z))
+    end
+    local doors_bottom = collect_nodes("mcl_doors:wooden_door_b_1", CASTLE_ORIGIN.y, CASTLE_ORIGIN.y + 5)
+    local doors_top = collect_nodes("mcl_doors:wooden_door_t_1", CASTLE_ORIGIN.y, CASTLE_ORIGIN.y + 5)
+    report(#doors_bottom == 1 and #doors_top == 1, label .. ": 문 아래/위 노드 각 1개")
+    if #doors_bottom == 1 and #doors_top == 1 then
+        report(doors_top[1].pos.y == doors_bottom[1].pos.y + 1 and doors_top[1].pos.x == doors_bottom[1].pos.x
+            and doors_top[1].pos.z == doors_bottom[1].pos.z, label .. ": 문 위 노드가 아래 노드 바로 위")
+    end
+end
+
+local function check_paramtype2_definitions()
+    local torch_def = core.registered_nodes["mcl_torches:torch_wall"]
+    report(torch_def ~= nil and torch_def.paramtype2 == "wallmounted", "벽 횃불 paramtype2 = wallmounted")
+    local stair_def = core.registered_nodes["mcl_stairs:stair_stonebrick"]
+    report(stair_def ~= nil and (stair_def.paramtype2 == "4dir" or stair_def.paramtype2 == "facedir"),
+        "계단 paramtype2 = 4dir/facedir")
+    local door_def = core.registered_nodes["mcl_doors:wooden_door_b_1"]
+    report(door_def ~= nil and (door_def.paramtype2 == "4dir" or door_def.paramtype2 == "facedir"),
+        "문 paramtype2 = 4dir/facedir")
+end
+
+-- /spawn_castle 네 방향 + 기본 + 잘못된 인자 + /undo_last 복구
+local function run_castle_tests()
+    check_paramtype2_definitions()
+
+    -- 사용법/오류 처리
+    local ok, message = run_command("spawn_castle", "up")
+    report(ok == false and tostring(message):find("사용법", 1, true) ~= nil, "spawn_castle 잘못된 인자는 사용법 안내")
+    ok = run_command("spawn_castle", "n e")
+    report(ok == false, "spawn_castle 인자 2개는 거부")
+
+    -- /undo_last 복구: 성 짓기 전 표본을 저장해 두고, 성 -> undo 후 비교
+    local probes = {
+        { 0, 100, 40 }, { 0, 105, 40 }, { 0, 115, 40 }, { -20, 100, 20 }, { 19, 124, 59 },
+        { 0, 100, 31 }, { 0, 101, 31 }, { -15, 108, 25 }, { 10, 100, 55 }, { 0, 99, 21 },
+    }
+    local function sample()
+        local names = {}
+        for i, p in ipairs(probes) do
+            names[i] = node_name_at(p[1], p[2], p[3])
+        end
+        return names
+    end
+    local before = sample()
+
+    local started = core.get_us_time()
+    ok, message = run_command("spawn_castle", "s")
+    local elapsed_ms = (core.get_us_time() - started) / 1000
+    report(ok == true, "spawn_castle s 성공")
+    core.log("action", "[SELFTEST] spawn_castle s 출력: " .. tostring(message))
+    report(elapsed_ms < CASTLE_TIME_LIMIT_MS, string.format("spawn_castle 1초 이내 (%.0f ms)", elapsed_ms))
+    local after = sample()
+    local changed = 0
+    for i = 1, #probes do
+        if after[i] ~= before[i] then
+            changed = changed + 1
+        end
+    end
+    report(changed >= 3, string.format("성이 생성되어 표본 %d/%d 지점이 변함", changed, #probes))
+
+    ok = run_command("undo_last", "")
+    report(ok == true, "성곽 undo_last 성공")
+    local after_undo = sample()
+    local same = true
+    for i = 1, #probes do
+        if after_undo[i] ~= before[i] then
+            same = false
+        end
+    end
+    report(same, "undo_last 로 성곽 표본 지점이 원래대로 복구")
+    report(count_air_in_strip(GATE_STRIPS.s) ~= GATE_OPEN_CELLS, "undo 후 성문 통로가 남아 있지 않음")
+
+    -- 네 방향: 지정한 쪽에만 성문이 열려야 한다
+    for _, facing in ipairs({ "n", "e", "s", "w" }) do
+        local label = "성곽 " .. facing
+        started = core.get_us_time()
+        ok = run_command("spawn_castle", facing)
+        elapsed_ms = (core.get_us_time() - started) / 1000
+        report(ok == true, label .. " 생성 성공")
+        report(elapsed_ms < CASTLE_TIME_LIMIT_MS, string.format("%s 1초 이내 (%.0f ms)", label, elapsed_ms))
+        check_gate_only_on(facing, label)
+        check_torches_attach_to_walls(label)
+        check_entrance(label)
+        report(node_name_at(CASTLE_ORIGIN.x + 19, CASTLE_ORIGIN.y + 25, CASTLE_ORIGIN.z + 19) == "air",
+            label .. ": 높이 25 위는 비어 있음 (범위 밖 쓰기 없음)")
+        report(node_name_at(CASTLE_ORIGIN.x - 1, CASTLE_ORIGIN.y + 5, CASTLE_ORIGIN.z + 19) == "air",
+            label .. ": 발자국 밖(서쪽 1칸)은 건드리지 않음")
+    end
+
+    -- 인자 없이: 성문이 플레이어(남쪽, -z 방향)를 향한다
+    ok = run_command("spawn_castle", "")
+    report(ok == true, "spawn_castle 인자 없음 성공")
+    check_gate_only_on("s", "성곽 기본(플레이어 쪽)")
+
+    -- 플레이어가 동쪽을 보면 성이 동쪽 20칸 앞에 생긴다 (yaw = -pi/2 -> +x)
+    player_yaw = -math.pi / 2
+    ok, message = run_command("spawn_castle", "w")
+    report(ok == true, "동쪽을 보고 spawn_castle w 성공")
+    core.log("action", "[SELFTEST] 동쪽 spawn_castle 출력: " .. tostring(message))
+    -- 발자국 x 20..59, z -20..19. 서쪽 벽(x 20..22)의 성문 바깥 z=10 지점은 돌벽이어야 한다.
+    report(node_name_at(21, 100, 10) == "mcl_core:stonebrick", "동쪽 전방(x=20..59)에 성곽 서쪽 벽이 생성됨")
+    player_yaw = 0
 end
 
 local function run_tests()
@@ -61,9 +261,12 @@ local function run_tests()
     ok = run_command("ai_debug", "잘못된값")
     report(ok == false, "ai_debug 잘못된 인자 거부")
 
-    -- 2) 미구현 명령어는 안내만 하고 크래시하지 않는다
-    ok, message = run_command("spawn_castle", "")
-    report(ok == false and tostring(message):find("M3", 1, true) ~= nil, "spawn_castle 미구현 안내")
+    -- 2) 성곽 (M3): 4방향, 기본 방향, 인자 오류, 시간 제한, undo
+    run_castle_tests()
+
+    -- 2-1) 아직 구현되지 않은 명령어는 안내만 하고 크래시하지 않는다
+    ok, message = run_command("spawn_dungeon", "")
+    report(ok == false and tostring(message):find("M6", 1, true) ~= nil, "spawn_dungeon 미구현 안내")
 
     -- 3) /test_geometry -> 노드 확인 -> /undo_last 복구 확인
     local probe_points = {

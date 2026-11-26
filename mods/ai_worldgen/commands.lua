@@ -8,10 +8,15 @@ local log = import("log")
 local nodes = import("nodes")
 local geometry = import("geometry")
 local geometry_demo = import("geometry_demo")
+local structures = import("structures")
+local placement = import("placement")
+local transform = import("transform")
 
 local commands = {}
 
 local PROTECTION_SAMPLE_STEP = 16 -- 보호 구역 검사 간격(노드)
+local CASTLE_DISTANCE_AHEAD = 20  -- /spawn_castle: 성의 가장 가까운 변이 플레이어 앞 몇 칸에 올지
+local COMMAND_TIME_BUDGET_MS = 1000 -- 요건서 FR-7 AC: 명령어 1초 이내
 
 -- 마지막 작업 직전 상태 1회분 (/undo_last 용)
 local last_backup = nil
@@ -257,6 +262,51 @@ local function command_test_geometry(name)
         origin.x, origin.y, origin.z, result.elapsed_ms)
 end
 
+local CASTLE_USAGE = "사용법: /spawn_castle [n|e|s|w]  (성문이 향할 방향, 생략하면 성문이 플레이어를 향함)"
+
+-- /spawn_castle: 플레이어 전방 20칸 앞에 성의 가장 가까운 변이 오도록 성을 짓는다. (FR-4, FR-7)
+-- M3 의 한계: 지면 보정은 M4 에서 한다. 플레이어 발 높이 아래가 평지라고 가정한다.
+local function command_spawn_castle(name, param)
+    local requested = param:match("^%s*(.-)%s*$")
+    local requested_facing
+    if requested ~= "" then
+        requested_facing = transform.normalize_facing(requested)
+        if not requested_facing then
+            return false, CASTLE_USAGE
+        end
+    end
+
+    local player = core.get_player_by_name(name)
+    if not player then
+        return false, "플레이어만 사용할 수 있는 명령어입니다"
+    end
+    local player_position = round_position(player:get_pos())
+    local forward_facing, forward_dx, forward_dz = placement.cardinal_from_yaw(player:get_look_horizontal())
+
+    local size, height = config.castle_size, config.castle_height
+    local origin = placement.footprint_ahead(player_position, forward_dx, forward_dz, size, CASTLE_DISTANCE_AHEAD)
+    local facing = requested_facing or placement.gate_facing_toward_player(forward_facing)
+    local bounds = structures.castle_bounds(origin, size, height)
+
+    local ok, result = commands.with_voxelmanip(bounds.minp, bounds.maxp, function(ctx)
+        return structures.castle(ctx, origin, { facing = facing, size = size, height = height })
+    end, { player_name = name, seed = position_seed(origin) })
+    if not ok then
+        return false, result
+    end
+
+    local message = string.format(
+        "성곽을 (%d,%d,%d)~(%d,%d,%d) 에 생성했습니다. 성문 방향: %s, %.0f ms. 되돌리기: /undo_last",
+        bounds.minp.x, bounds.minp.y, bounds.minp.z, bounds.maxp.x, bounds.maxp.y, bounds.maxp.z,
+        facing:upper(), result.elapsed_ms)
+    if result.elapsed_ms > COMMAND_TIME_BUDGET_MS then
+        message = message .. " (경고: 1초 목표를 넘었습니다)"
+        log.warn(string.format("spawn_castle 이 %.0f ms 걸렸습니다 (목표 %d ms)", result.elapsed_ms,
+            COMMAND_TIME_BUDGET_MS))
+    end
+    return true, message
+end
+
 -- 아직 구현되지 않은 명령어는 마일스톤을 안내한다.
 local function make_not_implemented(command_name, milestone)
     return function()
@@ -285,8 +335,8 @@ local COMMAND_DEFINITIONS = {
         handler = command_undo_last },
     { name = "test_geometry", params = "", description = "geometry 헬퍼 시연 장면 생성 (육안 검증용)",
         handler = command_test_geometry },
-    { name = "spawn_castle", params = "[n|e|s|w]", description = "전방에 성곽 생성",
-        handler = make_not_implemented("spawn_castle", "M3") },
+    { name = "spawn_castle", params = "[n|e|s|w]", description = "전방 20칸 앞에 성곽 생성 (성문 방향 지정 가능)",
+        handler = command_spawn_castle },
     { name = "spawn_dungeon", params = "[층수]", description = "발밑에 다층 던전 생성",
         handler = make_not_implemented("spawn_dungeon", "M6") },
     { name = "spawn_village", params = "[집 수]", description = "집 n채 마을 생성",
