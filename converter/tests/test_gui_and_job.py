@@ -151,6 +151,18 @@ class BackgroundJobTest(unittest.TestCase):
         errors = [m.text for m in drain(job) if m.kind == "error"]
         self.assertTrue(errors and "1.18" in errors[0])
 
+    def test_convert_without_scan_reports_error_and_creates_no_world(self) -> None:
+        # ORD-029: '사전 점검'을 누르지 않고 곧바로 '변환 시작'을 눌러도 빈 월드가 생기면 안 된다
+        write_region_file(self.root / "save" / "region" / "r.0.0.mca", {(0, 0): build_old_format_chunk(0, 0)})
+        job = BackgroundJob()
+        job.start_convert(self.root / "save", self.root / "out", ConversionOptions(world_name="x"))
+        messages = drain(job)
+        self.assertFalse(any(m.kind == "report" for m in messages))
+        errors = [m for m in messages if m.kind == "error"]
+        self.assertEqual(len(errors), 1)
+        self.assertEqual(errors[0].detail, "")   # 사용자용 오류에는 traceback 을 붙이지 않는다
+        self.assertFalse((self.root / "out" / "x").exists())
+
 
 def tk_available() -> bool:
     try:
@@ -234,6 +246,22 @@ class GuiSmokeTest(unittest.TestCase):
         self.assertNotIn("disabled", self.app.cancel_button.state())
         self.app._set_mode("idle")
         self.assertNotIn("disabled", self.app.start_button.state())
+
+    def test_zero_node_conversion_shows_full_reason_dialog(self) -> None:
+        from converter.tests.synthetic import build_chunk, build_section
+        write_region_file(self.root_dir / "save" / "region" / "r.0.0.mca", {
+            (0, 0): build_chunk(0, 0, [build_section(sy) for sy in range(-4, 20)])})
+        self.app.world_dir_var.set(str(self.root_dir / "save"))
+        self.app.output_dir_var.set(str(self.root_dir / "out"))
+        self.app.world_name_var.set("empty")
+        self.app._start_convert()
+        self.pump_until_idle()
+        self.dialogs["showerror"].assert_called_once()
+        shown = self.dialogs["showerror"].call_args.args[1]
+        self.assertIn("0개", shown)
+        self.assertIn("대처법", shown)        # 첫 줄만이 아니라 이유/대처법 전체를 보여 준다
+        self.dialogs["showinfo"].assert_not_called()
+        self.assertFalse((self.root_dir / "out" / "empty").exists())
 
     def test_missing_world_folder_reports_error_in_log(self) -> None:
         self.app.world_dir_var.set(str(self.root_dir / "nope"))

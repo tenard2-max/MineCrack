@@ -247,6 +247,44 @@ class RobustnessTest(PipelineTestCase):
         self.assertIn("1.18", str(context.exception))
         self.assertFalse(self.output.exists())
 
+    def test_convert_without_scan_still_rejects_old_format_world(self) -> None:
+        # ORD-029: 사전 점검 없이 곧바로 변환해도 표본 점검이 실행되어 출력 폴더를 만들지 않아야 한다
+        write_region_file(self.save / "region" / "r.0.0.mca", {(0, 0): build_old_format_chunk(0, 0)})
+        with self.assertRaises(ConversionError) as context:
+            self.convert()
+        self.assertIn("1.18", str(context.exception))
+        self.assertFalse(self.output.exists())
+
+    def test_convert_with_unsampled_scan_still_checks(self) -> None:
+        write_region_file(self.save / "region" / "r.0.0.mca", {(0, 0): build_old_format_chunk(0, 0)})
+        unsampled = scan_world(self.save, sample_size=0)
+        with self.assertRaises(ConversionError):
+            convert_world(self.save, self.output, ConversionOptions(), scan=unsampled)
+        self.assertFalse(self.output.exists())
+
+    def test_world_without_any_nodes_is_not_created(self) -> None:
+        write_region_file(self.save / "region" / "r.0.0.mca", {
+            (0, 0): build_chunk(0, 0, [build_section(sy) for sy in range(-4, 20)]),
+            (1, 0): build_chunk(1, 0, [build_section(sy) for sy in range(-4, 20)]),
+        })
+        with self.assertRaises(ConversionError) as context:
+            self.convert(world_name="empty")
+        message = str(context.exception)
+        self.assertIn("0개", message)
+        self.assertIn("대처법", message)
+        self.assertIn("공기뿐", message)
+        self.assertFalse((self.output / "empty").exists())
+        self.assertEqual(list(self.output.iterdir()), [])
+
+    def test_empty_result_message_explains_each_reason(self) -> None:
+        from converter.pipeline import ConversionStats, describe_empty_result
+        stats = ConversionStats(chunks_unsupported=3, chunks_failed=1, chunks_incomplete=2)
+        stats.record_error("r.0.0.mca[1,1]: zlib.error: bad data")
+        message = describe_empty_result(stats)
+        self.assertIn("1.18 미만(미지원) 3", message)
+        self.assertIn("zlib.error", message)
+        self.assertIn("월드 생성이 끝나지 않은", message)
+
     def test_mixed_old_and_new_chunks(self) -> None:
         write_region_file(self.save / "region" / "r.0.0.mca", {
             (0, 0): build_chunk(0, 0, [build_section(0, {(0, 0, 0): STONE})]),

@@ -16,7 +16,9 @@
 
 엣지 케이스:
     * 일부만 1.18 미만 형식인 월드(업그레이드된 청크와 옛 청크가 섞인 세이브)는 옛 청크만 건너뛰고 보고한다.
-      표본이 전부 옛 형식이면 변환 전에 오류로 알린다.
+      표본이 전부 옛 형식이면 변환 전에 오류로 알린다. 이 표본 점검은 사전 점검 없이 곧바로 변환해도
+      항상 실행된다. (ORD-029: 점검을 건너뛴 변환이 0블록 허공 월드를 만든 사고)
+    * 변환한 노드가 하나도 없으면 월드 폴더를 지우고 이유와 대처법을 담은 ConversionError 로 끝낸다.
     * 손상된 청크는 건너뛰고(오류 목록에 기록) 계속 진행한다.
     * 취소하면 이번 실행이 만든 출력 폴더를 지운다.
 """
@@ -427,11 +429,7 @@ def scan_world(
     result.sampled_chunks = len(sample)
 
     usable = sample_stats.chunks_converted
-    if sample and sample_stats.chunks_unsupported == len(sample):
-        raise ConversionError(
-            "표본으로 읽은 청크가 모두 1.18 미만 형식입니다. 이 변환기는 1.18 이상 세이브만 지원합니다. "
-            "마인크래프트 1.18+ 로 월드를 한 번 열어 저장(청크 업그레이드)한 뒤 다시 시도하세요."
-        )
+    _reject_unreadable_sample(sample_stats, len(sample))
     if sample and usable == 0:
         result.warnings.append("표본 청크에서 변환할 블록을 찾지 못했습니다. 예상치는 기본값으로 계산했습니다.")
 
@@ -451,6 +449,48 @@ def scan_world(
         + result.estimated_blocks * SQLITE_SECONDS_PER_BLOCK
     )
     return result
+
+
+def _reject_unreadable_sample(sample_stats: ConversionStats, sample_count: int) -> None:
+    """표본 청크를 하나도 읽지 못했으면(전부 미지원 형식이거나 손상) 변환 전에 오류로 알린다."""
+    if sample_count == 0:
+        return
+    if sample_stats.chunks_unsupported == sample_count:
+        raise ConversionError(
+            "표본으로 읽은 청크가 모두 1.18 미만 형식입니다. 이 변환기는 1.18 이상 세이브만 지원합니다. "
+            "마인크래프트 1.18+ 로 월드를 한 번 열어 저장(청크 업그레이드)한 뒤 다시 시도하세요."
+        )
+    if sample_stats.chunks_unsupported + sample_stats.chunks_failed == sample_count:
+        first_error = sample_stats.errors[0] if sample_stats.errors else "(기록 없음)"
+        raise ConversionError(
+            f"표본 청크 {sample_count}개를 하나도 읽지 못했습니다 "
+            f"(미지원 형식 {sample_stats.chunks_unsupported}, 손상 {sample_stats.chunks_failed}). "
+            f"세이브가 손상되었거나 지원하지 않는 형식입니다. 첫 오류: {first_error}"
+        )
+
+
+def describe_empty_result(stats: ConversionStats) -> str:
+    """변환한 노드가 0개일 때 사용자에게 보여줄 이유와 대처법 (여러 줄)."""
+    lines = [
+        "변환된 블록이 0개여서 월드를 만들지 않았습니다. (빈 허공 월드가 생기는 것을 막기 위해 출력 폴더를 지움)",
+        f"청크 {stats.chunks_processed:,}개 중: 1.18 미만(미지원) {stats.chunks_unsupported:,} / 손상 {stats.chunks_failed:,}"
+        f" / 미완성 {stats.chunks_incomplete:,} / 비어 있음 {stats.chunks_empty:,} / 좌표 초과 {stats.chunks_out_of_range:,}",
+        "대처법:",
+    ]
+    if stats.chunks_unsupported:
+        lines.append("  - 1.18 미만 형식 청크입니다. 마인크래프트 1.18 이상으로 월드를 한 번 열어 저장한 뒤 다시 변환하세요.")
+    if stats.chunks_failed:
+        first_error = stats.errors[0] if stats.errors else "(기록 없음)"
+        lines.append(f"  - 손상되었거나 읽을 수 없는 청크가 있습니다. 첫 오류: {first_error}")
+    if stats.chunks_incomplete:
+        lines.append("  - 월드 생성이 끝나지 않은 청크뿐입니다. 마인크래프트에서 그 지역을 직접 돌아다닌 뒤 저장하세요.")
+    if stats.chunks_out_of_range:
+        lines.append("  - Luanti 좌표 한계(±31007) 밖의 청크입니다. X/Z 오프셋으로 변환 영역을 옮기세요.")
+    if stats.chunks_empty and stats.chunks_empty == stats.chunks_processed:
+        lines.append("  - 모든 청크가 공기뿐입니다. 올바른 세이브 폴더(region 폴더가 있는 곳)를 골랐는지 확인하세요.")
+    if len(lines) == 3:
+        lines.append("  - 변환 대상 청크가 없습니다. 세이브 폴더를 확인하세요.")
+    return "\n".join(lines)
 
 
 # ---------------------------------------------------------------------------
@@ -510,11 +550,16 @@ def convert_world(
     cancel: Optional[CancelToken] = None,
     scan: Optional[ScanResult] = None,
 ) -> ConversionReport:
-    """마인크래프트 세이브를 output_parent 아래 새 Luanti 월드 폴더로 변환한다."""
+    """마인크래프트 세이브를 output_parent 아래 새 Luanti 월드 폴더로 변환한다.
+
+    표본 점검을 거치지 않은 scan(없거나 sample_size=0)이면 여기서 다시 점검한다. 출력 폴더를 만들기 전에
+    "읽을 수 있는 청크가 없는 세이브"를 거부하기 위해서다. 변환 결과 노드가 0개이면 폴더를 지우고 ConversionError.
+    """
     options = options or ConversionOptions()
     options.validate()
     started = time.perf_counter()
-    scan = scan or scan_world(world_dir, options, sample_size=0)
+    if scan is None or scan.sampled_chunks == 0:
+        scan = scan_world(world_dir, options, cancel=cancel)
     output_parent = Path(output_parent)
     output_parent.mkdir(parents=True, exist_ok=True)
 
@@ -542,6 +587,9 @@ def convert_world(
         if cancelled:
             report.cancelled = True
             writer.discard()
+        elif stats.nodes_converted == 0:
+            writer.discard()
+            raise ConversionError(describe_empty_result(stats))
         else:
             writer.write_text_file("CONVERSION_REPORT.txt", render_report_text(report))
             writer.close()

@@ -311,9 +311,11 @@ class ConverterApp:
         elif message.kind == "report" and message.report is not None:
             self._show_report(message.report)
         elif message.kind == "error":
-            self._append_log("오류: " + message.text)
-            self.status_var.set("오류가 발생했습니다. 로그를 확인하세요.")
-            messagebox.showerror("오류", message.text.splitlines()[0] if message.text else "알 수 없는 오류")
+            self._append_log("오류: " + message.text + (f"\n{message.detail}" if message.detail else ""))
+            first_line = message.text.splitlines()[0] if message.text else "알 수 없는 오류"
+            self.status_var.set(f"오류: {first_line}")
+            # 이유와 대처법이 여러 줄로 오므로 첫 줄만 보여 주지 않는다. (traceback 은 detail 로 분리되어 로그에만 남음)
+            messagebox.showerror("변환할 수 없습니다", message.text or "알 수 없는 오류")
         elif message.kind == "finished":
             self._set_mode("idle")
 

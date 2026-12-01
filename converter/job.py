@@ -8,7 +8,7 @@ tkinter 위젯은 메인 스레드에서만 만져야 하므로, 오래 걸리�
     "progress"  progress(ProgressInfo)
     "scan"      scan(ScanResult)           -- 사전 점검 완료
     "report"    report(ConversionReport)   -- 변환 완료(취소 포함)
-    "error"     text                       -- 사용자에게 보여줄 오류 메시지
+    "error"     text, detail               -- 사용자에게 보여줄 오류 메시지(여러 줄 가능), detail = 개발용 traceback
     "finished"  (항상 마지막에 한 번)       -- 작업 스레드 종료 알림
 """
 
@@ -30,6 +30,7 @@ from .pipeline import (
 class JobMessage:
     kind: str
     text: str = ""
+    detail: str = ""
     progress: Optional[ProgressInfo] = None
     scan: Optional[ScanResult] = None
     report: Optional[ConversionReport] = None
@@ -77,8 +78,8 @@ class BackgroundJob:
         except ConversionError as error:
             self.messages.put(JobMessage("error", text=str(error)))
         except Exception as error:  # noqa: BLE001 - 스레드 밖으로 새면 GUI 가 영원히 '실행 중'으로 남는다
-            detail = traceback.format_exc()
-            self.messages.put(JobMessage("error", text=f"예상하지 못한 오류: {type(error).__name__}: {error}\n{detail}"))
+            self.messages.put(JobMessage(
+                "error", text=f"예상하지 못한 오류: {type(error).__name__}: {error}", detail=traceback.format_exc()))
         finally:
             self.messages.put(JobMessage("finished"))
 

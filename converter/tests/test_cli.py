@@ -43,6 +43,16 @@ class CommandLineTest(unittest.TestCase):
         self.assertEqual(result.returncode, 1)
         self.assertIn("세이브 폴더가 없습니다", result.stderr)
 
+    def test_zero_node_conversion_fails_without_creating_world(self) -> None:
+        from converter.tests.synthetic import build_chunk, build_section, write_region_file
+        write_region_file(self.root / "save" / "region" / "r.0.0.mca", {
+            (0, 0): build_chunk(0, 0, [build_section(sy) for sy in range(-4, 20)])})
+        result = run_module("--save", str(self.root / "save"), "--output", str(self.root / "out"), "--name", "empty")
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("0개", result.stderr)
+        self.assertIn("대처법", result.stderr)
+        self.assertFalse((self.root / "out" / "empty").exists())
+
     def test_missing_arguments(self) -> None:
         self.assertEqual(run_module("--save", str(self.root)).returncode, 2)
 

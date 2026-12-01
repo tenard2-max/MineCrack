@@ -66,7 +66,10 @@ def run_cli(arguments: Optional[list[str]] = None) -> int:
         print(render_report_text(report))
         return 0
     except ConversionError as error:
+        print(file=sys.stderr)
+        print("=" * 70, file=sys.stderr)
         print(f"오류: {error}", file=sys.stderr)
+        print("=" * 70, file=sys.stderr)
         return 1
     except KeyboardInterrupt:
         print("\n중단되었습니다.", file=sys.stderr)
