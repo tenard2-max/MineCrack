@@ -1,0 +1,8 @@
+# Minecraft Java -> Luanti 변환기 의존성 (DOCS/LICENSES.md 참고)
+#
+# numpy: 청크 비트 언패킹/배열 변환 속도용 (BSD-3-Clause 계열)
+numpy>=1.26
+
+# zstandard: 맵블록 직렬화 v29(zstd)용. Python 3.14 이상은 표준 라이브러리(compression.zstd)를 쓰므로
+# 필요 없다. 3.13 이하에서만 설치된다. (BSD-3-Clause) — 없으면 v28(zlib)로 자동 대체된다.
+zstandard>=0.22; python_version < "3.14"
