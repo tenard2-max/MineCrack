@@ -538,17 +538,16 @@ def convert_world(
     writer.open()
     try:
         cancelled = _run_tasks(scan, options, writer, stats, progress, cancel)
+        report.elapsed_seconds = time.perf_counter() - started
         if cancelled:
             report.cancelled = True
             writer.discard()
         else:
-            report.elapsed_seconds = time.perf_counter() - started
             writer.write_text_file("CONVERSION_REPORT.txt", render_report_text(report))
             writer.close()
     except BaseException:
         writer.discard()
         raise
-    report.elapsed_seconds = time.perf_counter() - started
     return report
 
 
@@ -653,7 +652,10 @@ def render_report_text(report: ConversionReport) -> str:
     lines += [
         "",
         "[알려진 한계]",
-        "  엔티티, 블록 엔티티(상자 내용/간판 글자/스포너 설정), 바이옴 색, 조명, 계단 모서리 모양, 문 열림, 연결형 블록은 변환하지 않습니다.",
+        "  엔티티, 블록 엔티티(상자 내용/간판 글자/스포너 설정), 바이옴 색, 계단 모서리 모양, 문 열림, 연결형 블록은 변환하지 않습니다.",
+        "  조명은 변환기가 새로 계산한 근사값입니다. (마인크래프트의 원래 조명이 아님. 청크 경계는 Luanti 가 로드 시 보정)"
+        if report.options.calculate_light else
+        "  조명 계산을 껐으므로 월드가 어둡게 보입니다. (게임 안에서 /fixlight 로 일부 영역을 고칠 수 있음)",
         "  네더/엔드 차원은 변환하지 않습니다. (오버월드 region 폴더만 처리)",
         "",
     ]
