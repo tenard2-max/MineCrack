@@ -10,8 +10,11 @@ from pathlib import Path
 
 from converter.mapblock import best_serialization_version
 from converter.pipeline import ConversionOptions, convert_world, to_luanti_position
+from converter.playerdb import PLAYERS_SCHEMA
 from converter.tests.synthetic import make_numeric_save, make_save
-from converter.verify.headless_verify import LuantiNotFoundError, find_game_root, find_luanti_exe, run_headless
+from converter.verify.headless_verify import (
+    LuantiNotFoundError, find_game_root, find_luanti_exe, read_databases_via_engine, run_headless,
+)
 
 # (MC 좌표, (블록 이름, 상태), 기대 Luanti 노드, 기대 param2)
 SAMPLE_BLOCKS = [
@@ -132,6 +135,34 @@ class HeadlessLoadTest(unittest.TestCase):
         self.assertEqual(result.fail_count, 0, details)
         self.assertEqual(result.ok_count, len(expected_nodes), details)
         self.assertEqual(result.error_lines, [], details)
+
+    def test_voxelibre_reads_world_spawn_and_engine_reads_player_database(self) -> None:
+        """시작 위치(ORD-030): 게임이 월드 스폰으로 읽고, 엔진이 플레이어 행을 거부 없이 같은 값으로 읽는다."""
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            make_save(root / "save", {(0, 0): {(0, 64, 0): ("minecraft:stone", {})}})
+            report = convert_world(root / "save", root / "out", ConversionOptions(world_name="start"))
+            start = report.start_position
+            self.assertEqual((start.x, start.y, start.z), (0, 67, -1))
+
+            result = run_headless(report.output_dir, {
+                "nodes": [{"x": 0, "y": 66, "z": -1, "name": "mcl_core:stone"},
+                          {"x": 0, "y": 67, "z": -1, "name": "air"}],
+                "world_spawn": {"x": start.x, "y": start.y, "z": start.z},
+            })
+            details = "\n".join(result.verify_lines + result.error_lines[:20])
+            self.assertTrue(result.finished, details)
+            self.assertEqual((result.fail_count, result.ok_count), (0, 3), details)
+            self.assertEqual(result.error_lines, [], details)
+
+            readback = read_databases_via_engine(report.output_dir)
+        self.assertEqual(readback.player_fields["name"], "singleplayer")
+        self.assertEqual(readback.player_fields["position"], "(0,670,-10)")     # 노드 좌표 x BS(10)
+        self.assertEqual(readback.player_fields["hp"], "20")
+        self.assertEqual(readback.player_fields["breath"], "10")
+        self.assertEqual(readback.mod_storage["mcl_spawn"], {"mcl_spawn_world_spawn_point": "(0,67,-1)"})
+        # 엔진이 처음부터 새로 만든 players.sqlite 의 스키마와 우리가 쓴 스키마가 같다
+        self.assertEqual(readback.engine_players_schema, dict(PLAYERS_SCHEMA))
 
     def test_version_28_world_loads_in_voxelibre(self) -> None:
         self._convert_and_verify(28)

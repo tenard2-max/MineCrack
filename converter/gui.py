@@ -21,7 +21,10 @@ from typing import Optional
 from .job import BackgroundJob, JobMessage
 from .luanti_paths import default_worlds_dir
 from .mapblock import best_serialization_version
-from .pipeline import ConversionError, ConversionOptions, ConversionReport, ProgressInfo, render_report_text
+from .pipeline import (
+    ConversionError, ConversionOptions, ConversionReport, ProgressInfo, describe_start_position_line,
+    render_report_text,
+)
 from .summary import build_scan_summary, describe_y_offset, format_duration
 
 POLL_INTERVAL_MS = 100
@@ -356,6 +359,9 @@ class ConverterApp:
         self.progress["value"] = 100
         self.status_var.set(f"완료: {report.output_dir}")
         self._append_log(render_report_text(report))
+        start_hint = ""
+        if report.start_position is not None:
+            start_hint = describe_start_position_line(report.start_position) + "\n"
         spawn_hint = ""
         if report.luanti_spawn is not None:
             x, y, z = report.luanti_spawn
@@ -364,6 +370,7 @@ class ConverterApp:
             "변환 완료",
             f"새 월드를 만들었습니다:\n{report.output_dir}\n\n"
             f"Y 오프셋 {report.options.y_offset:+d}, 변환한 블록 {report.stats.nodes_converted:,}개\n"
+            f"{start_hint}"
             f"{spawn_hint}"
             "Luanti 를 실행하면 '월드 선택' 목록에 보입니다.\n"
             "자세한 내용은 월드 폴더의 CONVERSION_REPORT.txt 를 참고하세요.",

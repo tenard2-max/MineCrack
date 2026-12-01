@@ -268,6 +268,8 @@ class GuiSmokeTest(unittest.TestCase):
         self.dialogs["showerror"].assert_not_called()
         self.assertEqual(self.app.last_report.options.y_offset, -62)
         self.assertIn("/teleport 0 9 -1", self.dialogs["showinfo"].call_args.args[1])
+        # 시작 위치(ORD-030): 스폰 기둥의 맨 위 노드(양털, Luanti y=2) 바로 위
+        self.assertIn("시작 위치: (0, 3, -1) (첫 접속 시 자동으로 여기서 시작)", self.dialogs["showinfo"].call_args.args[1])
 
     def test_buttons_follow_mode(self) -> None:
         self.assertIn("disabled", self.app.cancel_button.state())

@@ -20,6 +20,7 @@ import argparse
 import json
 import os
 import shutil
+import sqlite3
 import subprocess
 import sys
 import tempfile
@@ -138,6 +139,83 @@ def run_headless(
     finally:
         if not keep_world_copy:
             shutil.rmtree(temp_root, ignore_errors=True)
+
+
+@dataclass
+class EngineDatabaseReadback:
+    """엔진 자신이 우리가 쓴 players.sqlite / mod_storage.sqlite 를 읽고 다시 쓴 결과. (ORD-030)"""
+
+    player_fields: dict[str, str] = field(default_factory=dict)       # 엔진이 읽은 플레이어: name/position/hp/breath/yaw/pitch ...
+    mod_storage: dict[str, dict[str, str]] = field(default_factory=dict)   # {모드 이름: {키: 값}}
+    engine_players_schema: dict[str, str] = field(default_factory=dict)    # 엔진이 새로 만든 players.sqlite 의 {테이블: CREATE 문}
+    log_lines: list[str] = field(default_factory=list)
+
+
+def _run_engine_migration(world_dir: Path, option: str, backend: str, config_path: Path, log_path: Path,
+                          timeout_seconds: int) -> list[str]:
+    """`luanti --server --world <월드> --migrate-xxx <backend>` 를 실행하고 로그 줄을 돌려준다. 실패하면 예외."""
+    environment = dict(os.environ)
+    game_root = find_game_root()
+    environment["MINETEST_GAME_PATH"] = str(game_root)
+    environment["LUANTI_GAME_PATH"] = str(game_root)
+    command = [str(find_luanti_exe()), "--server", "--world", str(world_dir), "--gameid", "VoxeLibre",
+               option, backend, "--config", str(config_path), "--logfile", str(log_path)]
+    completed = subprocess.run(command, env=environment, capture_output=True, text=True, errors="replace",
+                               timeout=timeout_seconds, check=False)
+    lines = (completed.stdout + completed.stderr).splitlines()
+    if completed.returncode != 0 or not any("Successfully migrated" in line for line in lines):
+        raise RuntimeError(f"{option} {backend} 가 실패했습니다 (코드 {completed.returncode}):\n" + "\n".join(lines[-20:]))
+    return lines
+
+
+def read_databases_via_engine(world_source: Path, timeout_seconds: int = 120) -> EngineDatabaseReadback:
+    """Luanti 엔진의 마이그레이션 기능으로 players.sqlite / mod_storage.sqlite 를 읽어 본다.
+
+    클라이언트로 접속하지 않고도 "엔진이 이 DB 를 거부하지 않고 읽는지, 위치/체력/월드 스폰이 어떻게 해석되는지"를
+    확인할 수 있다. 안전 원칙은 run_headless 와 같다: 월드 폴더를 직접 열지 않고 작은 파일만 임시 폴더로 복사한다.
+    (맵 DB 는 복사하지 않는다 - 마이그레이션은 맵을 열지 않는다.)
+    """
+    temp_root = Path(tempfile.mkdtemp(prefix="mc_convert_dbread_"))
+    try:
+        world_dir = temp_root / "world"
+        world_dir.mkdir()
+        for file_name in ("world.mt", "map_meta.txt", "players.sqlite", "mod_storage.sqlite", "auth.sqlite"):
+            if (Path(world_source) / file_name).is_file():
+                shutil.copyfile(Path(world_source) / file_name, world_dir / file_name)
+        config_path = temp_root / "verify.conf"
+        config_path.write_text("port = 30198\nserver_announce = false\n", encoding="ascii")
+        log_path = temp_root / "debug.txt"
+
+        readback = EngineDatabaseReadback()
+        # 1) 엔진이 읽어서 사람이 읽을 수 있는 files 백엔드로 옮기게 한다
+        readback.log_lines += _run_engine_migration(world_dir, "--migrate-players", "files", config_path, log_path,
+                                                    timeout_seconds)
+        readback.log_lines += _run_engine_migration(world_dir, "--migrate-mod-storage", "files", config_path,
+                                                    log_path, timeout_seconds)
+        player_files = sorted((world_dir / "players").glob("*"))
+        if player_files:
+            for line in player_files[0].read_text(encoding="utf-8", errors="replace").splitlines():
+                if line == "PlayerArgsEnd":
+                    break
+                key, separator, value = line.partition(" = ")
+                if separator and key != "extended_attributes":
+                    readback.player_fields[key] = value
+        for storage_file in sorted((world_dir / "mod_storage").glob("*")):
+            readback.mod_storage[storage_file.name] = json.loads(storage_file.read_text(encoding="utf-8"))
+
+        # 2) 엔진이 players.sqlite 를 처음부터 새로 만들게 해서 엔진 스키마를 얻는다
+        (world_dir / "players.sqlite").unlink(missing_ok=True)
+        readback.log_lines += _run_engine_migration(world_dir, "--migrate-players", "sqlite3", config_path, log_path,
+                                                    timeout_seconds)
+        connection = sqlite3.connect(world_dir / "players.sqlite")
+        try:
+            readback.engine_players_schema = dict(
+                connection.execute("SELECT name, sql FROM sqlite_master WHERE type = 'table'").fetchall())
+        finally:
+            connection.close()
+        return readback
+    finally:
+        shutil.rmtree(temp_root, ignore_errors=True)
 
 
 def _parse_logs(log_paths: list[Path]) -> HeadlessResult:

@@ -13,7 +13,8 @@ from pathlib import Path
 from typing import Optional
 
 from .pipeline import (
-    ConversionError, ConversionOptions, ProgressInfo, convert_world, render_report_text, scan_world,
+    ConversionError, ConversionOptions, ProgressInfo, convert_world, describe_start_position_line, render_report_text,
+    scan_world,
 )
 from .summary import build_scan_summary
 
@@ -75,6 +76,8 @@ def run_cli(arguments: Optional[list[str]] = None) -> int:
                                scan=scan)
         print()
         print(render_report_text(report))
+        if report.start_position is not None:
+            print(describe_start_position_line(report.start_position))
         return 0
     except ConversionError as error:
         print(file=sys.stderr)

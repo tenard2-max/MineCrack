@@ -14,6 +14,7 @@
 --   { "nodes": [ {"x":0,"y":0,"z":0,"name":"mcl_core:stone","param2":0}, ... ] }
 --   param2 를 생략하면 param2 는 비교하지 않는다.
 --   "expect_light_above_zero": [ {"x":..,"y":..,"z":..} ] 는 해당 위치의 빛이 0 보다 큰지 확인한다.
+--   "world_spawn": {"x":..,"y":..,"z":..} 는 mcl_spawn.get_world_spawn_pos() 가 그 위치인지 확인한다. (ORD-030)
 
 local worldpath = core.get_worldpath()
 local TAG = "[CONVERT_VERIFY] "
@@ -131,6 +132,20 @@ local function verify_nodes(expect)
 				pos.x, pos.y, pos.z, tostring(light), min_light, max_light, tostring(item.time or 0.5)))
 		end
 	end
+	-- "world_spawn": {"x":..,"y":..,"z":..}  VoxeLibre 가 읽는 월드 스폰(mcl_spawn)이 기대 위치인지 확인한다.
+	-- 변환기가 mod_storage.sqlite 에 기록한 시작 위치가 실제로 게임에 전달되는지 보는 용도이다.
+	if expect.world_spawn then
+		local wanted = expect.world_spawn
+		local actual = rawget(_G, "mcl_spawn") and mcl_spawn.get_world_spawn_pos() or nil
+		if actual and actual.x == wanted.x and actual.y == wanted.y and actual.z == wanted.z then
+			ok_count = ok_count + 1
+		else
+			fail_count = fail_count + 1
+			log_line(("FAIL 월드 스폰 %s != 기대 (%d,%d,%d)"):format(
+				actual and core.pos_to_string(actual) or "(mcl_spawn 없음)", wanted.x, wanted.y, wanted.z))
+		end
+	end
+
 	return ok_count, fail_count
 end
 

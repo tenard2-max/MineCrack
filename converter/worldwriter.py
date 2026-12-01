@@ -89,6 +89,10 @@ class LuantiWorldWriter:
         self._connection: Optional[sqlite3.Connection] = None
         self._pending: list[tuple[int, int, int, bytes]] = []
 
+    @property
+    def map_database_path(self) -> Path:
+        return self.world_dir / "map.sqlite"
+
     # --- 수명 주기 ----------------------------------------------------------
 
     def __enter__(self) -> "LuantiWorldWriter":

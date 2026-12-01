@@ -15,6 +15,10 @@ Y 오프셋 자동 선택 (DEC-054): 어느 경우든 마인크래프트 바닥 
     판단: level.dat 의 DataVersion 이 있으면 그것(2825 이상이면 1.18+)으로, 없으면 청크 몇 개의 형식으로 정한다.
     월드 전체에 한 값만 쓴다. (1.18 로 열었던 세이브의 옛 청크도 마인크래프트 안에서 같은 y 좌표를 쓰기 때문)
 
+시작 위치 (DEC-056, ORD-030): 변환이 끝나면 방금 쓴 맵블록에서 스폰 기둥의 지면 위(startpoint.py)를 찾아
+    players.sqlite 의 플레이어와 mod_storage.sqlite 의 VoxeLibre 월드 스폰에 기록한다(playerdb.py).
+    기록하지 않으면 Luanti 가 새 플레이어를 변환 영역이 아닌 원점 허공에 놓아 첫 접속에 추락해 죽는다.
+
 병렬 처리 (DEC-043): 청크 파싱/변환은 CPU 작업이라 GIL 때문에 스레드로는 빨라지지 않는다.
     workers > 1 이면 ProcessPoolExecutor 로 "리전 파일 + 청크 묶음" 단위 작업을 나눈다.
     맵블록마다 자체 name-id 매핑을 가지므로 프로세스끼리 노드 id 를 공유할 필요가 없다.
@@ -54,6 +58,8 @@ from .mapblock import (
     MapBlockData, best_serialization_version, serialize_mapblock,
 )
 from .nbt import NbtError
+from .playerdb import MOD_STORAGE_DB_NAME, PLAYERS_DB_NAME, StartFilesResult, write_start_databases
+from .startpoint import StartPosition, find_start_position
 from .worldwriter import LuantiWorldWriter, WorldMetadata, safe_folder_name
 
 # Luanti 기본 mapgen_limit. 이 범위를 벗어난 노드는 월드에 만들 수 없다.
@@ -587,6 +593,8 @@ class ConversionReport:
     luanti_spawn: Optional[tuple[int, int, int]] = None
     serialization_version: int = 0
     y_offset_auto: bool = False      # options.y_offset 을 자동으로 고른 경우 (이유는 scan.auto_y_offset_reason)
+    start_position: Optional[StartPosition] = None   # 첫 접속 시작 위치 (ORD-030). 정하지 못하면 None
+    start_files: Optional[StartFilesResult] = None   # 시작 위치를 기록한 DB 파일
 
 
 def to_luanti_position(minecraft_x: int, minecraft_y: int, minecraft_z: int, options: ConversionOptions) -> tuple[int, int, int]:
@@ -664,12 +672,28 @@ def convert_world(
             writer.discard()
             raise ConversionError(describe_empty_result(stats))
         else:
+            writer.flush()   # 시작 위치를 찾으려면 방금 쓴 맵블록을 DB 에서 읽을 수 있어야 한다
+            _record_start_position(report, writer)
             writer.write_text_file("CONVERSION_REPORT.txt", render_report_text(report))
             writer.close()
     except BaseException:
         writer.discard()
         raise
     return report
+
+
+def _record_start_position(report: ConversionReport, writer: LuantiWorldWriter) -> None:
+    """변환된 지면 위에 시작 위치를 정해 players.sqlite / mod_storage.sqlite 에 기록한다. (ORD-030)
+
+    Luanti 는 새 플레이어를 원점 부근에 놓는데 변환 월드의 그곳은 허공이라 첫 접속에 추락한다.
+    스폰 기둥을 못 쓰면 변환 영역 중심으로 대신하므로(startpoint.py), 블록이 있는 한 위치는 항상 정해진다.
+    """
+    spawn_column = None if report.luanti_spawn is None else (report.luanti_spawn[0], report.luanti_spawn[2])
+    start = find_start_position(writer.map_database_path, spawn_column)
+    if start is None:
+        return
+    report.start_position = start
+    report.start_files = write_start_databases(writer.world_dir, start)
 
 
 def _emit(progress: Optional[ProgressCallback], stats: ConversionStats, total: int, message: str = "") -> None:
@@ -734,6 +758,25 @@ def _run_tasks(
 # 보고서
 # ---------------------------------------------------------------------------
 
+def describe_start_position_line(start: StartPosition) -> str:
+    """보고서/GUI/CLI 가 같이 쓰는 한 줄."""
+    return f"시작 위치: ({start.x}, {start.y}, {start.z}) (첫 접속 시 자동으로 여기서 시작)"
+
+
+def describe_start_position(report: ConversionReport) -> list[str]:
+    """보고서의 [시작 위치] 절 (이미 있어서 건드리지 않은 DB 가 있으면 그것도 알린다)."""
+    start = report.start_position
+    if start is None:
+        return ["", "[시작 위치]", "  시작 위치를 정하지 못했습니다. (지면이 있는 블록 없음) 게임에서 /teleport 로 이동하세요."]
+    lines = ["", "[시작 위치]", "  " + describe_start_position_line(start),
+             f"  선택 이유: {start.description} (발 아래 노드 {start.surface_node})",
+             f"  기록: {PLAYERS_DB_NAME} 의 플레이어 singleplayer 위치, "
+             f"{MOD_STORAGE_DB_NAME} 의 VoxeLibre 월드 스폰(사망 후 리스폰도 이 위치)"]
+    if report.start_files is not None and report.start_files.skipped:
+        lines.append(f"  이미 있어서 건드리지 않은 파일: {', '.join(report.start_files.skipped)}")
+    return lines
+
+
 def render_report_text(report: ConversionReport) -> str:
     """변환 결과를 사람이 읽는 한국어 텍스트로 만든다. (월드 폴더의 CONVERSION_REPORT.txt)"""
     stats, options = report.stats, report.options
@@ -755,6 +798,7 @@ def render_report_text(report: ConversionReport) -> str:
     if report.luanti_spawn is not None:
         x, y, z = report.luanti_spawn
         lines.append(f"  원래 스폰 위치 -> Luanti 좌표 ({x}, {y}, {z})  게임에서: /teleport {x} {y + 1} {z}")
+    lines += describe_start_position(report)
     format_text = " / ".join(f"{name} {count:,}" for name, count in sorted(stats.chunks_by_format.items()))
     lines += [
         "",
