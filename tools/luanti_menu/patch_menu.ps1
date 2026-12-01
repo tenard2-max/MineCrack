@@ -16,7 +16,7 @@ $ErrorActionPreference = "Stop"
 $BeginMarker = "-- [ai_worldgen:load_world BEGIN]"
 $EndMarker = "-- [ai_worldgen:load_world END]"
 $FormspecHook = "`tretval = retval .. load_world_formspec() -- [ai_worldgen:load_world]"
-$HandlerHook = "`tif handle_load_world(fields) then return true end -- [ai_worldgen:load_world]"
+$HandlerHook = "`tif handle_load_world(this, fields) then return true end -- [ai_worldgen:load_world]"
 
 # 삽입 위치(앵커). 원본 파일의 해당 줄 바로 앞에 끼워 넣는다.
 $AnchorHelpers = "local function get_formspec(tabview, name, tabdata)"
