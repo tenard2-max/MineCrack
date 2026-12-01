@@ -201,10 +201,11 @@ class ParseChunkTest(unittest.TestCase):
     def test_incomplete_status_returns_none(self) -> None:
         self.assertIsNone(parse_via_nbt(build_chunk(0, 0, [], status="minecraft:noise")))
 
-    def test_old_format_is_detected_with_clear_error(self) -> None:
-        with self.assertRaises(UnsupportedVersionError) as context:
-            parse_via_nbt(build_old_format_chunk(0, 0))
-        self.assertIn("1.18", str(context.exception))
+    def test_old_format_chunk_is_read_as_legacy(self) -> None:
+        # ORD-029 이전에는 거부했지만 이제 1.13~1.17 "Level" 구조로 읽는다 (섹션이 없으면 블록 없음)
+        parsed = parse_via_nbt(build_old_format_chunk(3, 4))
+        self.assertEqual((parsed.chunk_x, parsed.chunk_z, parsed.sections), (3, 4, []))
+        self.assertEqual(parsed.source_format, "1.13~1.17")
 
     def test_old_data_version_without_level_is_unsupported(self) -> None:
         root = build_chunk(0, 0, [], data_version=2500)

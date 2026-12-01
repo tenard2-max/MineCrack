@@ -7,7 +7,9 @@
   "aliases": {
     "minecraft:grass": "minecraft:short_grass",
     "minecraft:grass_path": "minecraft:dirt_path",
-    "minecraft:chain": "minecraft:iron_chain"
+    "minecraft:chain": "minecraft:iron_chain",
+    "minecraft:sign": "minecraft:oak_sign",
+    "minecraft:wall_sign": "minecraft:oak_wall_sign"
   },
 
   "blocks": {

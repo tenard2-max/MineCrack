@@ -2,12 +2,18 @@
 
 좌표 변환 (DEC-039):
     Luanti x = 마인크래프트 x                (+ x_offset)
-    Luanti y = 마인크래프트 y + y_offset     (기본 +2: 베드록 -64 -> -62 = VoxeLibre 오버월드 바닥)
+    Luanti y = 마인크래프트 y + y_offset     (자동: 1.18+ 는 +2, 1.18 미만 세이브는 -62. 아래 참고)
     Luanti z = -1 - 마인크래프트 z            (+ z_offset)   <- 거울상 방지를 위해 z 를 뒤집는다.
     z 를 뒤집을 때 "-1 -" 를 쓰는 이유: 청크(16칸) 경계가 Luanti 맵블록 경계와 그대로 맞아떨어지기 때문이다.
     (0..15 -> -1..-16, 즉 맵블록 z = -1 한 개에 정확히 들어간다.)
     x_offset/z_offset 은 맵블록 정렬을 지키기 위해 16 의 배수만 허용한다. y_offset 은 자유롭지만
     16 의 배수가 아니면 마인크래프트 섹션 하나가 맵블록 2개에 걸쳐 쪼개져 들어간다(올바르게 처리됨).
+
+Y 오프셋 자동 선택 (DEC-054): 어느 경우든 마인크래프트 바닥 베드록이 Luanti -62(VoxeLibre 오버월드 바닥)에 온다.
+    1.18+ 세이브: 바닥 y=-64 -> +2  (높이 -64..319 -> -62..321)
+    1.18 미만 세이브: 바닥 y=0 -> -62  (높이 0..255 -> -62..193)
+    판단: level.dat 의 DataVersion 이 있으면 그것(2825 이상이면 1.18+)으로, 없으면 청크 몇 개의 형식으로 정한다.
+    월드 전체에 한 값만 쓴다. (1.18 로 열었던 세이브의 옛 청크도 마인크래프트 안에서 같은 y 좌표를 쓰기 때문)
 
 병렬 처리 (DEC-043): 청크 파싱/변환은 CPU 작업이라 GIL 때문에 스레드로는 빨라지지 않는다.
     workers > 1 이면 ProcessPoolExecutor 로 "리전 파일 + 청크 묶음" 단위 작업을 나눈다.
@@ -28,17 +34,19 @@ from __future__ import annotations
 import time
 from collections import Counter
 from concurrent.futures import FIRST_COMPLETED, Future, ProcessPoolExecutor, wait
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Callable, Optional, Protocol
 
 import numpy as np
 
 from .anvil import (
+    FORMAT_MODERN, FORMAT_NUMERIC_LEGACY, LEGACY_FORMATS, MIN_SUPPORTED_DATA_VERSION,
     ChunkFormatError, ParsedChunk, RegionFile, RegionFormatError, UnsupportedVersionError,
-    list_region_files, parse_chunk,
+    detect_chunk_format, list_region_files, parse_chunk,
 )
 from .blockmap import AIR_NODE, DEFAULT_BLOCK_MAP_PATH, BlockMap, MatchKind
+from .legacy_blocks import UNKNOWN_BLOCK_PREFIX
 from .level import LevelInfo, read_level_info
 from .lighting import LIGHTING_COLUMN_COMPUTED, NodeLightTable, compute_column_param1
 from .mapblock import (
@@ -59,6 +67,11 @@ DEFAULT_BYTES_PER_BLOCK = 1800
 SQLITE_OVERHEAD_BYTES_PER_BLOCK = 40
 SQLITE_SECONDS_PER_BLOCK = 0.0002
 
+# Y 오프셋 자동 선택 값 (DEC-054). 둘 다 마인크래프트 바닥을 VoxeLibre 오버월드 바닥 -62 에 맞춘다.
+MODERN_Y_OFFSET = 2       # 1.18+ : -64 -> -62
+LEGACY_Y_OFFSET = -62     # 1.18 미만: 0 -> -62
+FORMAT_PEEK_CHUNKS = 8    # 형식 판별에 읽어 볼 청크 수
+
 
 class ConversionError(RuntimeError):
     """변환을 시작할 수 없거나 계속할 수 없을 때 (사용자에게 그대로 보여줄 메시지)."""
@@ -72,7 +85,7 @@ class CancelToken(Protocol):
 class ConversionOptions:
     """변환 설정. 모두 기본값으로 동작한다."""
 
-    y_offset: int = 2
+    y_offset: Optional[int] = None           # None = 자동 (세이브 버전에 따라 +2 또는 -62, resolve_options 참고)
     x_offset: int = 0
     z_offset: int = 0
     mapgen_name: str = "singlenode"
@@ -101,12 +114,14 @@ class ConversionStats:
     chunks_converted: int = 0
     chunks_empty: int = 0          # 공기뿐이거나 섹션이 없는 청크
     chunks_incomplete: int = 0     # 월드 생성이 끝나지 않은 청크 (Status != full)
-    chunks_unsupported: int = 0    # 1.18 미만 형식
+    chunks_unsupported: int = 0    # 해석할 수 없는 형식
     chunks_failed: int = 0         # 손상 등으로 읽지 못한 청크
     chunks_out_of_range: int = 0   # Luanti 좌표 한계를 벗어난 청크
+    chunks_unpopulated: int = 0    # 1.2~1.12 의 TerrainPopulated=0 청크 (장식 전이지만 변환 대상)
     blocks_written: int = 0
     bytes_written: int = 0
     nodes_converted: int = 0       # 변환한(공기 제외) 노드 수
+    chunks_by_format: Counter = field(default_factory=Counter)  # 청크 형식(FORMAT_*) -> 해석한 청크 수
     kind_counts: Counter = field(default_factory=Counter)      # MatchKind -> 노드 수
     default_blocks: Counter = field(default_factory=Counter)   # 대응 없음 -> 돌로 바꾼 MC 블록 이름 -> 노드 수
     rule_blocks: Counter = field(default_factory=Counter)      # 규칙(근사)으로 대응한 MC 블록 이름 -> 노드 수
@@ -115,9 +130,10 @@ class ConversionStats:
     def merge(self, other: "ConversionStats") -> None:
         for name in (
             "chunks_converted", "chunks_empty", "chunks_incomplete", "chunks_unsupported", "chunks_failed",
-            "chunks_out_of_range", "blocks_written", "bytes_written", "nodes_converted",
+            "chunks_out_of_range", "chunks_unpopulated", "blocks_written", "bytes_written", "nodes_converted",
         ):
             setattr(self, name, getattr(self, name) + getattr(other, name))
+        self.chunks_by_format.update(other.chunks_by_format)
         self.kind_counts.update(other.kind_counts)
         self.default_blocks.update(other.default_blocks)
         self.rule_blocks.update(other.rule_blocks)
@@ -148,6 +164,8 @@ class ChunkConverter:
     """파싱된 청크 하나를 Luanti 맵블록 목록으로 바꾼다. 인스턴스는 프로세스마다 하나씩 쓴다."""
 
     def __init__(self, block_map: BlockMap, options: ConversionOptions) -> None:
+        if options.y_offset is None:
+            raise ValueError("y_offset 이 정해지지 않았습니다. resolve_options() 로 자동 값을 먼저 채우세요.")
         self.block_map = block_map
         self.options = options
         self.serialization_version = options.serialization_version or best_serialization_version()
@@ -314,6 +332,9 @@ class BatchRunner:
                     if parsed is None:
                         stats.chunks_incomplete += 1
                         continue
+                    stats.chunks_by_format[parsed.source_format] += 1
+                    if parsed.unpopulated:
+                        stats.chunks_unpopulated += 1
                     blocks.extend(self.converter.convert(parsed, stats))
                 except UnsupportedVersionError:
                     stats.chunks_unsupported += 1
@@ -357,6 +378,47 @@ class ScanResult:
     estimated_seconds: float = 0.0
     warnings: list = field(default_factory=list)
     tasks: list = field(default_factory=list)      # BatchTask 목록 (변환 때 재사용)
+    peeked_formats: Counter = field(default_factory=Counter)   # 형식 판별용으로 읽어 본 청크의 형식 -> 개수
+    auto_y_offset: int = MODERN_Y_OFFSET
+    auto_y_offset_reason: str = ""
+
+    @property
+    def is_legacy_world(self) -> bool:
+        return self.auto_y_offset == LEGACY_Y_OFFSET
+
+
+def choose_y_offset(level: LevelInfo, chunk_formats: Counter) -> tuple[int, str]:
+    """세이브 버전에 맞는 Y 오프셋과 그 이유(보고서/요약용 한 줄)를 고른다. (DEC-054)"""
+    if level.data_version is not None:
+        if int(level.data_version) >= MIN_SUPPORTED_DATA_VERSION:
+            return MODERN_Y_OFFSET, f"level.dat DataVersion {level.data_version} = 1.18 이상 (바닥 y=-64 -> -62)"
+        return LEGACY_Y_OFFSET, f"level.dat DataVersion {level.data_version} = 1.18 미만 (바닥 y=0 -> -62)"
+    legacy_count = sum(chunk_formats[name] for name in LEGACY_FORMATS)
+    if legacy_count and chunk_formats[FORMAT_MODERN] == 0:
+        kinds = ", ".join(name for name in LEGACY_FORMATS if chunk_formats[name])
+        return LEGACY_Y_OFFSET, f"level.dat 에 DataVersion 없음, 청크 형식 {kinds} = 1.18 미만 (바닥 y=0 -> -62)"
+    return MODERN_Y_OFFSET, "1.18 이상 형식으로 판단 (바닥 y=-64 -> -62)"
+
+
+def resolve_options(options: ConversionOptions, scan: ScanResult) -> ConversionOptions:
+    """자동(None)으로 둔 설정을 점검 결과로 채운 사본을 돌려준다. 변환/표본 변환은 항상 이 사본을 쓴다."""
+    if options.y_offset is not None:
+        return options
+    return replace(options, y_offset=scan.auto_y_offset)
+
+
+def _peek_chunk_formats(all_chunks: list, count: int) -> Counter:
+    """청크 몇 개의 NBT 만 읽어 형식을 센다. 읽을 수 없는 청크는 세지 않는다. (손상 처리는 표본 변환이 담당)"""
+    formats: Counter = Counter()
+    for region_path, (local_x, local_z) in _evenly_spaced(all_chunks, count):
+        try:
+            with RegionFile(Path(region_path)) as region:
+                root = region.read_chunk_nbt(local_x, local_z)
+        except Exception:  # noqa: BLE001 - 형식 판별은 참고용이므로 어떤 오류든 건너뛴다
+            continue
+        if root is not None:
+            formats[detect_chunk_format(root)] += 1
+    return formats
 
 
 def _build_tasks(region_files: list) -> tuple[list, int]:
@@ -411,13 +473,15 @@ def scan_world(
     if result.chunk_count == 0:
         raise ConversionError("리전 파일에 청크가 하나도 없습니다.")
 
+    all_chunks = [(task.region_path, coordinate) for task in result.tasks for coordinate in task.coordinates]
+    result.peeked_formats = _peek_chunk_formats(all_chunks, FORMAT_PEEK_CHUNKS)
+    result.auto_y_offset, result.auto_y_offset_reason = choose_y_offset(level, result.peeked_formats)
     if sample_size <= 0:
-        return result  # 표본 변환 없이 청크 수만 필요한 경우 (변환 본 작업에서 사용)
+        return result  # 표본 변환 없이 청크 수만 필요한 경우
 
     # 표본 변환
-    all_chunks = [(task.region_path, coordinate) for task in result.tasks for coordinate in task.coordinates]
     sample = _evenly_spaced(all_chunks, sample_size)
-    runner = BatchRunner(options)
+    runner = BatchRunner(resolve_options(options, result))
     sample_stats = ConversionStats()
     started = time.perf_counter()
     for region_path, coordinate in sample:
@@ -457,8 +521,8 @@ def _reject_unreadable_sample(sample_stats: ConversionStats, sample_count: int) 
         return
     if sample_stats.chunks_unsupported == sample_count:
         raise ConversionError(
-            "표본으로 읽은 청크가 모두 1.18 미만 형식입니다. 이 변환기는 1.18 이상 세이브만 지원합니다. "
-            "마인크래프트 1.18+ 로 월드를 한 번 열어 저장(청크 업그레이드)한 뒤 다시 시도하세요."
+            "표본으로 읽은 청크가 모두 해석할 수 없는 형식입니다. 이 변환기는 자바판 1.2 이상(Anvil .mca) 세이브를 "
+            "지원합니다. 최신 마인크래프트로 월드를 한 번 열어 저장한 뒤 다시 시도하세요."
         )
     if sample_stats.chunks_unsupported + sample_stats.chunks_failed == sample_count:
         first_error = sample_stats.errors[0] if sample_stats.errors else "(기록 없음)"
@@ -473,12 +537,12 @@ def describe_empty_result(stats: ConversionStats) -> str:
     """변환한 노드가 0개일 때 사용자에게 보여줄 이유와 대처법 (여러 줄)."""
     lines = [
         "변환된 블록이 0개여서 월드를 만들지 않았습니다. (빈 허공 월드가 생기는 것을 막기 위해 출력 폴더를 지움)",
-        f"청크 {stats.chunks_processed:,}개 중: 1.18 미만(미지원) {stats.chunks_unsupported:,} / 손상 {stats.chunks_failed:,}"
+        f"청크 {stats.chunks_processed:,}개 중: 미지원 형식 {stats.chunks_unsupported:,} / 손상 {stats.chunks_failed:,}"
         f" / 미완성 {stats.chunks_incomplete:,} / 비어 있음 {stats.chunks_empty:,} / 좌표 초과 {stats.chunks_out_of_range:,}",
         "대처법:",
     ]
     if stats.chunks_unsupported:
-        lines.append("  - 1.18 미만 형식 청크입니다. 마인크래프트 1.18 이상으로 월드를 한 번 열어 저장한 뒤 다시 변환하세요.")
+        lines.append("  - 해석할 수 없는 형식의 청크입니다. 최신 마인크래프트로 월드를 한 번 열어 저장한 뒤 다시 변환하세요.")
     if stats.chunks_failed:
         first_error = stats.errors[0] if stats.errors else "(기록 없음)"
         lines.append(f"  - 손상되었거나 읽을 수 없는 청크가 있습니다. 첫 오류: {first_error}")
@@ -522,10 +586,16 @@ class ConversionReport:
     elapsed_seconds: float = 0.0
     luanti_spawn: Optional[tuple[int, int, int]] = None
     serialization_version: int = 0
+    y_offset_auto: bool = False      # options.y_offset 을 자동으로 고른 경우 (이유는 scan.auto_y_offset_reason)
 
 
 def to_luanti_position(minecraft_x: int, minecraft_y: int, minecraft_z: int, options: ConversionOptions) -> tuple[int, int, int]:
-    """마인크래프트 블록 좌표를 Luanti 노드 좌표로 바꾼다. (문서/로그/테스트에서 같은 식을 쓰기 위한 단일 구현)"""
+    """마인크래프트 블록 좌표를 Luanti 노드 좌표로 바꾼다. (문서/로그/테스트에서 같은 식을 쓰기 위한 단일 구현)
+
+    options 는 resolve_options() 를 거친 것이어야 한다. (변환 결과의 report.options)
+    """
+    if options.y_offset is None:
+        raise ValueError("y_offset 이 자동(None)인 설정입니다. resolve_options() 결과나 report.options 를 넘기세요.")
     return (
         minecraft_x + options.x_offset,
         minecraft_y + options.y_offset,
@@ -560,6 +630,8 @@ def convert_world(
     started = time.perf_counter()
     if scan is None or scan.sampled_chunks == 0:
         scan = scan_world(world_dir, options, cancel=cancel)
+    y_offset_auto = options.y_offset is None
+    options = resolve_options(options, scan)
     output_parent = Path(output_parent)
     output_parent.mkdir(parents=True, exist_ok=True)
 
@@ -575,6 +647,7 @@ def convert_world(
     report = ConversionReport(
         output_dir=output_dir, stats=stats, scan=scan, options=options,
         serialization_version=options.serialization_version or best_serialization_version(),
+        y_offset_auto=y_offset_auto,
     )
     if scan.level.spawn is not None:
         report.luanti_spawn = to_luanti_position(*scan.level.spawn, options)
@@ -674,24 +747,36 @@ def render_report_text(report: ConversionReport) -> str:
         f"소요 시간: {report.elapsed_seconds:.1f}초",
         "",
         "[좌표 변환]",
-        f"  Luanti x = MC x + {options.x_offset}",
-        f"  Luanti y = MC y + {options.y_offset}",
-        f"  Luanti z = -1 - MC z + {options.z_offset}   (z 뒤집힘: MC 북쪽(-z) = Luanti +Z)",
+        f"  Luanti x = MC x {options.x_offset:+d}",
+        f"  Luanti y = MC y {options.y_offset:+d}   "
+        + (f"(자동 선택: {report.scan.auto_y_offset_reason})" if report.y_offset_auto else "(직접 지정)"),
+        f"  Luanti z = -1 - MC z {options.z_offset:+d}   (z 뒤집힘: MC 북쪽(-z) = Luanti +Z)",
     ]
     if report.luanti_spawn is not None:
         x, y, z = report.luanti_spawn
         lines.append(f"  원래 스폰 위치 -> Luanti 좌표 ({x}, {y}, {z})  게임에서: /teleport {x} {y + 1} {z}")
+    format_text = " / ".join(f"{name} {count:,}" for name, count in sorted(stats.chunks_by_format.items()))
     lines += [
         "",
         "[청크]",
         f"  변환됨 {stats.chunks_converted} / 비어 있음 {stats.chunks_empty} / 미완성 {stats.chunks_incomplete}"
-        f" / 1.18 미만 {stats.chunks_unsupported} / 손상 {stats.chunks_failed} / 좌표 초과 {stats.chunks_out_of_range}",
+        f" / 미지원 형식 {stats.chunks_unsupported} / 손상 {stats.chunks_failed} / 좌표 초과 {stats.chunks_out_of_range}",
+        f"  청크 형식: {format_text or '(해석한 청크 없음)'}",
+    ]
+    if stats.chunks_unpopulated:
+        lines.append(f"  장식 전(TerrainPopulated=0) 청크 {stats.chunks_unpopulated:,}개도 지형 그대로 변환함 (나무/광석이 없을 수 있음)")
+    lines += [
         f"  쓴 맵블록 {stats.blocks_written}개, {stats.bytes_written / 1024 / 1024:.1f} MiB(압축 후, DB 오버헤드 제외)",
         f"  변환한 노드(공기 제외) {stats.nodes_converted:,}개",
-        "",
-        "[대응 없는 블록 -> 돌(mcl_core:stone)로 대체]",
     ]
-    lines += [f"  {name}: {count:,}칸" for name, count in stats.default_blocks.most_common()] or ["  (없음)"]
+    unknown_ids = Counter({name: count for name, count in stats.default_blocks.items()
+                           if name.startswith(UNKNOWN_BLOCK_PREFIX)})
+    other_defaults = stats.default_blocks - unknown_ids
+    lines += ["", "[대응 없는 블록 -> 돌(mcl_core:stone)로 대체]"]
+    lines += [f"  {name}: {count:,}칸" for name, count in other_defaults.most_common()] or ["  (없음)"]
+    if unknown_ids:
+        lines += ["", "[숫자 ID 표에 없는 블록 (포지 모드 블록 등) -> 돌(mcl_core:stone)로 대체]"]
+        lines += [f"  ID {name.removeprefix(UNKNOWN_BLOCK_PREFIX)}: {count:,}칸" for name, count in unknown_ids.most_common()]
     lines += ["", "[규칙으로 근사 대응한 블록 (정확하지 않을 수 있음; 공기로 바뀐 것 포함)]"]
     lines += [f"  {name}: {count:,}칸" for name, count in stats.rule_blocks.most_common()] or ["  (없음)"]
     if stats.errors:
@@ -705,6 +790,8 @@ def render_report_text(report: ConversionReport) -> str:
         if report.options.calculate_light else
         "  조명 계산을 껐으므로 월드가 어둡게 보입니다. (게임 안에서 /fixlight 로 일부 영역을 고칠 수 있음)",
         "  네더/엔드 차원은 변환하지 않습니다. (오버월드 region 폴더만 처리)",
-        "",
     ]
+    if stats.chunks_by_format[FORMAT_NUMERIC_LEGACY]:
+        lines.append("  1.13 이전 세이브: 블록 엔티티에 있던 정보(침대 색, 화분 내용, 머리 종류, 깃발 무늬)는 기본값이 됩니다.")
+    lines.append("")
     return "\n".join(lines)

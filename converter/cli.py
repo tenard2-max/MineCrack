@@ -18,6 +18,16 @@ from .pipeline import (
 from .summary import build_scan_summary
 
 
+def parse_y_offset(text: str) -> Optional[int]:
+    """'auto'/'자동' -> None(자동), 그 밖에는 정수."""
+    if text.strip().lower() in ("auto", "자동"):
+        return None
+    try:
+        return int(text)
+    except ValueError:
+        raise argparse.ArgumentTypeError(f"auto 또는 정수여야 합니다: {text}") from None
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="python -m converter",
@@ -27,7 +37,8 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--output", type=Path, help="새 월드 폴더를 만들 상위 폴더 (예: Luanti 의 worlds)")
     parser.add_argument("--name", default="", help="새 월드 이름 (기본: 세이브 이름)")
     parser.add_argument("--workers", type=int, default=1, help="병렬 작업 수 (기본 1)")
-    parser.add_argument("--y-offset", type=int, default=2)
+    parser.add_argument("--y-offset", type=parse_y_offset, default=None, metavar="auto|정수",
+                        help="Y 오프셋 (기본 auto: 1.18+ 세이브는 +2, 1.18 미만은 -62)")
     parser.add_argument("--x-offset", type=int, default=0)
     parser.add_argument("--z-offset", type=int, default=0)
     parser.add_argument("--no-light", action="store_true", help="조명 계산을 끈다 (월드가 어두워짐)")
@@ -47,7 +58,7 @@ def run_cli(arguments: Optional[list[str]] = None) -> int:
     )
     try:
         scan = scan_world(parsed.save, options)
-        print(build_scan_summary(scan, parsed.output))
+        print(build_scan_summary(scan, parsed.output, parsed.y_offset))
         if parsed.summary_only:
             return 0
 

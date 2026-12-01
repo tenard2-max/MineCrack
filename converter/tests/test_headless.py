@@ -10,7 +10,7 @@ from pathlib import Path
 
 from converter.mapblock import best_serialization_version
 from converter.pipeline import ConversionOptions, convert_world, to_luanti_position
-from converter.tests.synthetic import make_save
+from converter.tests.synthetic import make_numeric_save, make_save
 from converter.verify.headless_verify import LuantiNotFoundError, find_game_root, find_luanti_exe, run_headless
 
 # (MC 좌표, (블록 이름, 상태), 기대 Luanti 노드, 기대 param2)
@@ -52,7 +52,7 @@ class HeadlessLoadTest(unittest.TestCase):
 
             expected_nodes = []
             for (x, y, z), _, node_name, param2 in SAMPLE_BLOCKS:
-                luanti_x, luanti_y, luanti_z = to_luanti_position(x, y, z, options)
+                luanti_x, luanti_y, luanti_z = to_luanti_position(x, y, z, report.options)
                 expected_nodes.append({"x": luanti_x, "y": luanti_y, "z": luanti_z, "name": node_name, "param2": param2})
             # 변환 영역 안의 공기도 공기로 읽혀야 한다
             expected_nodes.append({"x": 8, "y": 80, "z": -9, "name": "air"})
@@ -88,7 +88,7 @@ class HeadlessLoadTest(unittest.TestCase):
             report = convert_world(root / "save", root / "out", options)
 
             def luanti(x: int, y: int, z: int) -> dict:
-                luanti_x, luanti_y, luanti_z = to_luanti_position(x, y, z, options)
+                luanti_x, luanti_y, luanti_z = to_luanti_position(x, y, z, report.options)
                 return {"x": luanti_x, "y": luanti_y, "z": luanti_z}
 
             expect = {
@@ -106,6 +106,32 @@ class HeadlessLoadTest(unittest.TestCase):
         self.assertTrue(result.finished, details)
         self.assertEqual(result.fail_count, 0, details)
         self.assertEqual(result.ok_count, 7, details)
+
+    def test_legacy_numeric_world_loads_in_voxelibre(self) -> None:
+        """1.2~1.12 숫자 ID 세이브: 자동 y 오프셋(-62)으로 바닥 베드록이 VoxeLibre 바닥에 오고 문 윗칸 방향이 맞다."""
+        legacy_blocks = [
+            ((0, 0, 0), (7, 0), "mcl_core:bedrock", 0),
+            ((1, 64, 1), (35, 14), "mcl_wool:red", 0),
+            ((2, 64, 1), (17, 4), "mcl_core:tree", 12),
+            ((3, 64, 1), (64, 3), "mcl_doors:wooden_door_b_1", 2),    # 아랫칸 north
+            ((3, 65, 1), (64, 8), "mcl_doors:wooden_door_t_1", 2),    # 윗칸: 방향은 아랫칸에서
+            ((4, 255, 1), (1, 0), "mcl_core:stone", 0),
+        ]
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            make_numeric_save(root / "save", {(0, 0): {position: block for position, block, _, _ in legacy_blocks}})
+            report = convert_world(root / "save", root / "out", ConversionOptions(world_name="legacy"))
+            self.assertEqual(report.options.y_offset, -62)
+            expected_nodes = []
+            for (x, y, z), _, node_name, param2 in legacy_blocks:
+                luanti_x, luanti_y, luanti_z = to_luanti_position(x, y, z, report.options)
+                expected_nodes.append({"x": luanti_x, "y": luanti_y, "z": luanti_z, "name": node_name, "param2": param2})
+            result = run_headless(report.output_dir, {"nodes": expected_nodes})
+        details = "\n".join(result.verify_lines + result.error_lines[:20])
+        self.assertTrue(result.finished, details)
+        self.assertEqual(result.fail_count, 0, details)
+        self.assertEqual(result.ok_count, len(expected_nodes), details)
+        self.assertEqual(result.error_lines, [], details)
 
     def test_version_28_world_loads_in_voxelibre(self) -> None:
         self._convert_and_verify(28)

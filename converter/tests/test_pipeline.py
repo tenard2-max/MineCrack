@@ -12,7 +12,7 @@ from converter.pipeline import (
     ConversionError, ConversionOptions, convert_world, render_report_text, scan_world, to_luanti_position,
 )
 from converter.tests.synthetic import (
-    build_chunk, build_old_format_chunk, build_section, make_save, write_region_file,
+    build_chunk, build_old_format_chunk, build_section, build_unsupported_chunk, make_save, write_region_file,
 )
 
 STONE = ("minecraft:stone", {})
@@ -76,9 +76,17 @@ class CoordinateTransformTest(PipelineTestCase):
         self.assertEqual(len(nodes), 3)
 
     def test_to_luanti_position_matches_pipeline(self) -> None:
-        options = ConversionOptions()
+        options = ConversionOptions(y_offset=2)
         self.assertEqual(to_luanti_position(3, 64, 5, options), (3, 66, -6))
         self.assertEqual(to_luanti_position(-1, -64, -1, options), (-1, -62, 0))
+        with self.assertRaises(ValueError):          # 자동(None)인 채로는 좌표를 계산할 수 없다
+            to_luanti_position(0, 0, 0, ConversionOptions())
+
+    def test_modern_world_gets_auto_offset_plus_two(self) -> None:
+        make_save(self.save, {(0, 0): {(0, -64, 0): BEDROCK}})
+        report = self.convert()
+        self.assertEqual(report.options.y_offset, 2)
+        self.assertTrue(report.y_offset_auto)
 
     def test_negative_chunks_land_on_the_right_blocks(self) -> None:
         make_save(self.save, {(-1, -1): {(-1, 70, -1): STONE, (-16, 70, -16): DIRT}})
@@ -240,23 +248,30 @@ class RobustnessTest(PipelineTestCase):
         with self.assertRaises(ConversionError):
             scan_world(self.root / "does_not_exist")
 
-    def test_all_old_format_world_is_rejected_before_conversion(self) -> None:
-        write_region_file(self.save / "region" / "r.0.0.mca", {(0, 0): build_old_format_chunk(0, 0)})
+    def test_unreadable_world_is_rejected_before_conversion(self) -> None:
+        write_region_file(self.save / "region" / "r.0.0.mca", {(0, 0): build_unsupported_chunk(0, 0)})
         with self.assertRaises(ConversionError) as context:
             scan_world(self.save)
-        self.assertIn("1.18", str(context.exception))
+        self.assertIn("해석할 수 없는 형식", str(context.exception))
         self.assertFalse(self.output.exists())
 
-    def test_convert_without_scan_still_rejects_old_format_world(self) -> None:
+    def test_convert_without_scan_still_rejects_unreadable_world(self) -> None:
         # ORD-029: 사전 점검 없이 곧바로 변환해도 표본 점검이 실행되어 출력 폴더를 만들지 않아야 한다
-        write_region_file(self.save / "region" / "r.0.0.mca", {(0, 0): build_old_format_chunk(0, 0)})
+        write_region_file(self.save / "region" / "r.0.0.mca", {(0, 0): build_unsupported_chunk(0, 0)})
         with self.assertRaises(ConversionError) as context:
             self.convert()
-        self.assertIn("1.18", str(context.exception))
+        self.assertIn("해석할 수 없는 형식", str(context.exception))
         self.assertFalse(self.output.exists())
 
-    def test_convert_with_unsampled_scan_still_checks(self) -> None:
+    def test_old_world_without_blocks_creates_no_world(self) -> None:
         write_region_file(self.save / "region" / "r.0.0.mca", {(0, 0): build_old_format_chunk(0, 0)})
+        with self.assertRaises(ConversionError) as context:
+            self.convert(world_name="old")
+        self.assertIn("0개", str(context.exception))
+        self.assertFalse((self.output / "old").exists())
+
+    def test_convert_with_unsampled_scan_still_checks(self) -> None:
+        write_region_file(self.save / "region" / "r.0.0.mca", {(0, 0): build_unsupported_chunk(0, 0)})
         unsampled = scan_world(self.save, sample_size=0)
         with self.assertRaises(ConversionError):
             convert_world(self.save, self.output, ConversionOptions(), scan=unsampled)
@@ -281,7 +296,7 @@ class RobustnessTest(PipelineTestCase):
         stats = ConversionStats(chunks_unsupported=3, chunks_failed=1, chunks_incomplete=2)
         stats.record_error("r.0.0.mca[1,1]: zlib.error: bad data")
         message = describe_empty_result(stats)
-        self.assertIn("1.18 미만(미지원) 3", message)
+        self.assertIn("미지원 형식 3", message)
         self.assertIn("zlib.error", message)
         self.assertIn("월드 생성이 끝나지 않은", message)
 
@@ -290,11 +305,13 @@ class RobustnessTest(PipelineTestCase):
             (0, 0): build_chunk(0, 0, [build_section(0, {(0, 0, 0): STONE})]),
             (1, 0): build_old_format_chunk(1, 0),
             (2, 0): build_chunk(2, 0, [build_section(0, {(0, 0, 0): DIRT})], status="minecraft:noise"),
+            (3, 0): build_unsupported_chunk(3, 0),
         })
         report = self.convert()
         stats = report.stats
-        self.assertEqual((stats.chunks_converted, stats.chunks_unsupported, stats.chunks_incomplete), (1, 1, 1))
-        self.assertEqual(stats.chunks_processed, 3)
+        self.assertEqual((stats.chunks_converted, stats.chunks_empty, stats.chunks_unsupported, stats.chunks_incomplete),
+                         (1, 1, 1, 1))
+        self.assertEqual(stats.chunks_processed, 4)
 
     def test_corrupt_chunk_is_skipped_and_recorded(self) -> None:
         make_save(self.save, {(0, 0): {(0, 64, 0): STONE}, (1, 0): {(16, 64, 0): STONE}})

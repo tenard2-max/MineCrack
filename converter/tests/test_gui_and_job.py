@@ -9,7 +9,9 @@ from unittest import mock
 from converter.job import BackgroundJob, JobMessage
 from converter.pipeline import ConversionOptions, scan_world
 from converter.summary import build_scan_summary, format_bytes, format_duration
-from converter.tests.synthetic import build_old_format_chunk, make_save, write_region_file
+from converter.tests.synthetic import (
+    build_old_format_chunk, build_unsupported_chunk, make_numeric_save, make_save, write_region_file,
+)
 
 STONE = ("minecraft:stone", {})
 
@@ -55,6 +57,15 @@ class SummaryTest(unittest.TestCase):
         self.assertIn("예상 소요 시간", summary)
         self.assertIn("빈 공간", summary)
         self.assertIn("합성월드", summary)
+
+    def test_summary_shows_auto_y_offset_for_legacy_world(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            save = Path(directory) / "save"
+            make_numeric_save(save, {(0, 0): {(0, 64, 0): (1, 0)}})
+            scan = scan_world(save)
+            self.assertIn("Y 오프셋: 자동 -> -62", build_scan_summary(scan))
+            self.assertIn("1.18 미만 세이브", build_scan_summary(scan))
+            self.assertIn("직접 지정 +5", build_scan_summary(scan, manual_y_offset=5))
 
     def test_summary_warns_when_disk_is_too_small(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
@@ -144,12 +155,12 @@ class BackgroundJobTest(unittest.TestCase):
         self.assertTrue(report.cancelled)
         self.assertFalse((self.root / "out" / "c").exists())
 
-    def test_old_format_world_gives_clear_message(self) -> None:
-        write_region_file(self.root / "save" / "region" / "r.0.0.mca", {(0, 0): build_old_format_chunk(0, 0)})
+    def test_unreadable_world_gives_clear_message(self) -> None:
+        write_region_file(self.root / "save" / "region" / "r.0.0.mca", {(0, 0): build_unsupported_chunk(0, 0)})
         job = BackgroundJob()
         job.start_scan(self.root / "save", ConversionOptions())
         errors = [m.text for m in drain(job) if m.kind == "error"]
-        self.assertTrue(errors and "1.18" in errors[0])
+        self.assertTrue(errors and "해석할 수 없는 형식" in errors[0])
 
     def test_convert_without_scan_reports_error_and_creates_no_world(self) -> None:
         # ORD-029: '사전 점검'을 누르지 않고 곧바로 '변환 시작'을 눌러도 빈 월드가 생기면 안 된다
@@ -238,6 +249,25 @@ class GuiSmokeTest(unittest.TestCase):
         self.app.y_offset_var.set("abc")
         self.app._start_scan()
         self.assertIn("Y 오프셋", self.dialogs["showerror"].call_args.args[1])
+
+    def test_y_offset_auto_by_default_and_manual_value(self) -> None:
+        self.assertEqual(self.app.y_offset_var.get(), "자동")
+        self.assertIsNone(self.app._collect_options().y_offset)
+        self.app.y_offset_var.set("-62")
+        self.assertEqual(self.app._collect_options().y_offset, -62)
+
+    def test_legacy_world_scan_shows_auto_offset_and_converts(self) -> None:
+        make_numeric_save(self.root_dir / "save", {(0, 0): {(0, 0, 0): (7, 0), (0, 64, 0): (35, 14)}})
+        self.app.world_dir_var.set(str(self.root_dir / "save"))
+        self.app.output_dir_var.set(str(self.root_dir / "out"))
+        self.app._start_scan()
+        self.pump_until_idle()
+        self.assertIn("-62", self.app.y_offset_hint_var.get())
+        self.app._start_convert()
+        self.pump_until_idle()
+        self.dialogs["showerror"].assert_not_called()
+        self.assertEqual(self.app.last_report.options.y_offset, -62)
+        self.assertIn("/teleport 0 9 -1", self.dialogs["showinfo"].call_args.args[1])
 
     def test_buttons_follow_mode(self) -> None:
         self.assertIn("disabled", self.app.cancel_button.state())

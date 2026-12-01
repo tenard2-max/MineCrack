@@ -22,9 +22,10 @@ from .job import BackgroundJob, JobMessage
 from .luanti_paths import default_worlds_dir
 from .mapblock import best_serialization_version
 from .pipeline import ConversionError, ConversionOptions, ConversionReport, ProgressInfo, render_report_text
-from .summary import build_scan_summary, format_duration
+from .summary import build_scan_summary, describe_y_offset, format_duration
 
 POLL_INTERVAL_MS = 100
+AUTO_TEXT = "자동"
 SERIALIZATION_CHOICES = {"자동 (가능하면 29/zstd)": None, "28 (zlib, 호환용)": 28, "29 (zstd)": 29}
 MAPGEN_CHOICES = ("singlenode", "v7", "flat")
 
@@ -50,7 +51,8 @@ class ConverterApp:
         worlds_dir = default_worlds_dir()
         self.output_dir_var = tk.StringVar(value=str(worlds_dir) if worlds_dir else "")
         self.world_name_var = tk.StringVar()
-        self.y_offset_var = tk.StringVar(value="2")
+        self.y_offset_var = tk.StringVar(value=AUTO_TEXT)
+        self.y_offset_hint_var = tk.StringVar(value="(자동: 1.18+ 는 +2, 구버전은 -62)")
         self.x_offset_var = tk.StringVar(value="0")
         self.z_offset_var = tk.StringVar(value="0")
         self.workers_var = tk.StringVar(value=str(default_worker_count()))
@@ -121,10 +123,14 @@ class ConverterApp:
             ttk.Label(parent, text=label).grid(row=row, column=column, sticky="w", padx=(0, 4), pady=2)
             ttk.Entry(parent, textvariable=variable, width=width).grid(row=row, column=column + 1, sticky="w", padx=(0, 14))
 
-        add_entry(0, 0, "Y 오프셋", self.y_offset_var)
+        ttk.Label(parent, text="Y 오프셋").grid(row=0, column=0, sticky="w", padx=(0, 4), pady=2)
+        ttk.Combobox(parent, textvariable=self.y_offset_var, values=(AUTO_TEXT, "2", "-62"), width=6).grid(
+            row=0, column=1, sticky="w", padx=(0, 14))
         add_entry(0, 2, "X 오프셋(16배수)", self.x_offset_var)
         add_entry(0, 4, "Z 오프셋(16배수)", self.z_offset_var)
         add_entry(1, 0, "병렬 작업 수", self.workers_var)
+        ttk.Label(parent, textvariable=self.y_offset_hint_var, foreground="#555555").grid(
+            row=4, column=0, columnspan=7, sticky="w")
 
         ttk.Label(parent, text="맵블록 형식").grid(row=1, column=2, sticky="w", pady=2)
         ttk.Combobox(parent, textvariable=self.serialization_var, values=list(SERIALIZATION_CHOICES),
@@ -148,9 +154,16 @@ class ConverterApp:
         except ValueError:
             raise ConversionError(f"'{label}' 값은 정수여야 합니다: '{text}'") from None
 
+    def _parse_y_offset(self) -> Optional[int]:
+        """'자동'(또는 빈칸) -> None, 숫자 -> 그 값."""
+        text = self.y_offset_var.get().strip()
+        if text in ("", AUTO_TEXT, "auto"):
+            return None
+        return self._parse_int(text, "Y 오프셋")
+
     def _collect_options(self) -> ConversionOptions:
         options = ConversionOptions(
-            y_offset=self._parse_int(self.y_offset_var.get(), "Y 오프셋"),
+            y_offset=self._parse_y_offset(),
             x_offset=self._parse_int(self.x_offset_var.get(), "X 오프셋"),
             z_offset=self._parse_int(self.z_offset_var.get(), "Z 오프셋"),
             mapgen_name=self.mapgen_var.get().strip() or "singlenode",
@@ -303,7 +316,9 @@ class ConverterApp:
             self._show_progress(message.progress)
         elif message.kind == "scan" and message.scan is not None:
             output = self.output_dir_var.get().strip()
-            self._set_summary(build_scan_summary(message.scan, Path(output) if output else None))
+            manual_y_offset = self._parse_y_offset()
+            self._set_summary(build_scan_summary(message.scan, Path(output) if output else None, manual_y_offset))
+            self.y_offset_hint_var.set(describe_y_offset(message.scan, manual_y_offset))
             if not self.world_name_var.get().strip() and message.scan.level.level_name:
                 self.world_name_var.set(message.scan.level.level_name)
             self.status_var.set("점검 완료. 내용을 확인하고 '변환 시작'을 누르세요.")
@@ -341,9 +356,15 @@ class ConverterApp:
         self.progress["value"] = 100
         self.status_var.set(f"완료: {report.output_dir}")
         self._append_log(render_report_text(report))
+        spawn_hint = ""
+        if report.luanti_spawn is not None:
+            x, y, z = report.luanti_spawn
+            spawn_hint = f"원래 스폰 위치로 가려면 게임 채팅에: /teleport {x} {y + 1} {z}\n\n"
         messagebox.showinfo(
             "변환 완료",
             f"새 월드를 만들었습니다:\n{report.output_dir}\n\n"
+            f"Y 오프셋 {report.options.y_offset:+d}, 변환한 블록 {report.stats.nodes_converted:,}개\n"
+            f"{spawn_hint}"
             "Luanti 를 실행하면 '월드 선택' 목록에 보입니다.\n"
             "자세한 내용은 월드 폴더의 CONVERSION_REPORT.txt 를 참고하세요.",
         )

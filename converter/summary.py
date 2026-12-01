@@ -50,7 +50,15 @@ def free_disk_bytes(path: Path) -> Optional[int]:
         return None
 
 
-def build_scan_summary(scan: ScanResult, output_parent: Optional[Path] = None) -> str:
+def describe_y_offset(scan: ScanResult, manual_y_offset: Optional[int] = None) -> str:
+    """Y 오프셋 한 줄 설명. manual_y_offset 이 None 이면 자동 값을 쓴다는 뜻이다."""
+    if manual_y_offset is None:
+        return f"Y 오프셋: 자동 -> {scan.auto_y_offset:+d}  ({scan.auto_y_offset_reason})"
+    return f"Y 오프셋: 직접 지정 {manual_y_offset:+d}  (자동이었다면 {scan.auto_y_offset:+d})"
+
+
+def build_scan_summary(scan: ScanResult, output_parent: Optional[Path] = None,
+                       manual_y_offset: Optional[int] = None) -> str:
     """사전 점검 결과를 여러 줄 요약으로 만든다."""
     level = scan.level
     lines = []
@@ -59,6 +67,12 @@ def build_scan_summary(scan: ScanResult, output_parent: Optional[Path] = None) -
         lines.append(f"월드 이름: {level.level_name}{version}")
     lines.append(f"리전 파일: {len(scan.region_files)}개 ({format_bytes(scan.region_bytes)})")
     lines.append(f"청크 수: {scan.chunk_count:,}개  (한 청크 = 16x16 칸 기둥)")
+    if scan.peeked_formats:
+        formats = ", ".join(f"{name} {count}개" for name, count in sorted(scan.peeked_formats.items()))
+        lines.append(f"청크 형식 (일부 확인): {formats}")
+    if scan.is_legacy_world:
+        lines.append("  1.18 미만 세이브입니다. 숫자 ID/옛 팔레트를 1.13+ 블록 이름으로 바꿔 변환합니다.")
+    lines.append(describe_y_offset(scan, manual_y_offset))
     if scan.sampled_chunks:
         lines.append(f"예상 맵블록 수: 약 {scan.estimated_blocks:,}개")
         lines.append(f"예상 출력 용량: 약 {format_bytes(scan.estimated_bytes)}")
