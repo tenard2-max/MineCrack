@@ -105,6 +105,7 @@ ContentDB의 라이선스는 작성자가 직접 적은 값입니다. 설치된 
 | **zstandard** (파이썬 패키지, 선택) | Python 3.13 이하에서 맵블록 v29(zstd) 압축 | BSD-3-Clause | PyPI 표기와 프로젝트 저장소 (이 PC 에는 설치하지 않아 **패키지 파일은 직접 확인하지 못함**) | ✅ | ✅ | BSD 고지문 유지. Python 3.14 이상은 표준 라이브러리를 쓰므로 불필요 |
 | 파이썬 표준 라이브러리 `compression.zstd` (3.14+), `zlib`, `sqlite3`, `tkinter`, `unittest` | 압축, 월드 DB, 창, 테스트 | PSF License. `compression.zstd` 가 쓰는 libzstd 는 BSD-3-Clause 와 GPL-2.0 이중 라이선스 중 선택 | 파이썬 배포판 문서 | ✅ | ✅ | 파이썬 자체를 묶어 배포하는 경우에만 PSF 고지 필요. tkinter 가 쓰는 Tcl/Tk 는 BSD 계열 |
 | **블록 이름 목록** `converter/data/minecraft_blocks.txt` (1311개) | 블록 대응표의 대응 누락 점검 | 이름 목록은 사실 정보. 출처는 misode/mcmeta (마인크래프트 클라이언트 데이터 추출본) | 저장소 이름과 파일 내용 | ✅ | ⚠ | **마인크래프트 데이터의 권리는 Mojang 에 있음.** 이 저장소에는 블록 *이름 문자열*만 있고 텍스처, 모델, 코드는 없다. 배포 전 이름 목록을 직접 만든 목록으로 바꿀지 검토 (7-2 항목 12) |
+| **숫자 블록 ID 대응표** `converter/legacy_blocks.json` (1682개, ORD-029) | 1.2~1.12 세이브의 숫자 블록 ID:메타 -> 1.13 블록 이름/상태 변환 ("flattening") | **MIT** (PrismarineJS/minecraft-data 저장소 README 의 `License` 절. 저장소 루트에 별도 `LICENSE` 파일은 없음) | 원본 `data/pc/common/legacy.json`, 고정 커밋 `11fed0c9126d8a4f9a72ee4809f66d996f503688` (2021-04-18 "Add legacy.json 1.12->1.13 mappings"), SHA-256 `0d7aec9a3107a62e322f8839ea2b96d24e2945c461c7aa29c6a77f854609a2e9`. 생성 스크립트 `converter/build_legacy_blocks.py` 가 해시를 검사하고 값 문자열을 그대로 옮김(내용 수정 없음) | ✅ | ⚠ | MIT 고지(출처 minecraft-data, PrismarineJS 기여자) 유지. 내용은 마인크래프트 1.12/1.13 블록 ID 라는 사실 정보로 **마인크래프트 데이터에서 유래**하므로 7-2 항목 12 와 같은 검토 대상. README 에 "출처가 요구하면 라이선스가 바뀔 수 있다"는 문구가 있어 배포 전 재확인 (7-2 항목 14) |
 | **VoxeLibre 노드 목록** `converter/data/voxelibre_nodes.tsv` (2536개) | 대응 대상 노드 존재 확인, 조명 특성(빛 통과/햇빛 통과/광원) | VoxeLibre 가 등록한 노드 이름과 속성값을 헤드리스 서버에서 덤프한 사실 정보. VoxeLibre 코드는 GPL-3.0 이상 | `converter/verify/headless_verify.py dump-nodes` | ✅ | ✅ | 데이터는 이름과 숫자뿐 (VoxeLibre 코드/미디어 미포함) |
 | 사용자가 변환하는 **마인크래프트 세이브** | 입력 데이터 | 사용자 소유 (맵, 건축물의 저작권은 만든 사람) | - | ✅ | ⚠ | 남이 만든 맵을 변환해 배포하면 원작자 허락이 필요. 변환기는 원본을 수정하지 않고 읽기만 한다 |
 | 개발 전용 모드 `converter/verify/lua_mods/mc_convert_verify` | 헤드리스 검증용 (게임플레이 기능 없음, 사용자 월드에 설치되지 않음) | 저장소 기본 (GPL-3.0) | - | ✅ | ✅ | 임시 폴더 복사본에서만 쓰임 |
@@ -154,6 +155,7 @@ ContentDB의 라이선스는 작성자가 직접 적은 값입니다. 설치된 
 | 11 | 이 문서 전체 | 변호사나 라이선스 전문가 검토 | 상업 서비스 결정 시 |
 | 12 | 변환기의 마인크래프트 블록 이름 목록(`minecraft_blocks.txt`, misode/mcmeta 출처)과 마인크래프트 이름을 쓴 대응표 (ORD-026) | 직접 만든 목록으로 교체할지, 사실 정보로 보고 유지할지 판단. 표 5-1 참고 | 변환기를 외부에 배포하기 전 |
 | 13 | `zstandard` 패키지는 이 PC 에 설치하지 않아 라이선스 파일을 직접 확인하지 못함 (ORD-026) | Python 3.13 이하에서 쓸 때 PyPI 패키지의 `LICENSE` 확인 | 3.13 이하 환경에서 배포할 때 |
+| 14 | 변환기의 숫자 블록 ID 대응표 `converter/legacy_blocks.json` (minecraft-data `legacy.json`, ORD-029). MIT 표기가 README 에만 있고 `LICENSE` 파일이 없음 | 배포 시 MIT 고지문과 출처를 함께 넣고, 최신 minecraft-data README 의 라이선스 절을 다시 확인. 항목 12 와 함께 판단 | 변환기를 외부에 배포하기 전 |
 
 ## 8. 이 조사의 한계
 

@@ -34,6 +34,7 @@
 | DEV-012 | 2026-11-26 | M4 보완 | 성문 진입로(`approach.lua`, `placement.level_site` 연동, 설정 `castle_gate_approach`, `approach_max_length`), 서버 BFS 도달성 시나리오 | 완료 (인게임 육안 미검증) | ORD-016 | QA-014 |
 | DEV-013 | 2026-11-26 | 방향 전환 | 오픈소스 모드 10개와 의존 모드, Minetest Game 설치, 시작 시 고르는 월드 2개 (`tools/install_open_mods.ps1`). 새 모드 코드 없음 | 완료 (서버 로드 확인, 인게임 육안 미검증) | ORD-017, ORD-018 | QA-015 |
 | DEV-014 | 2026-12-01 | 변환기 | 마인크래프트 자바판 세이브 -> Luanti(VoxeLibre) 새 월드 변환기 `converter/` (tkinter 창 + 명령줄, `converter_start.bat`). NBT/.mca 읽기, 블록 대응표, 맵블록 v28/v29 쓰기, 조명 계산, 테스트 135개, 헤드리스 Luanti 검증 | 완료 (**실제 자바판 세이브 미검증**) | ORD-026 | QA-017, QA-018 |
+| DEV-015 | 2026-12-01 | 변환기 | 0노드 안전장치(항상 표본 점검, 0노드면 월드 삭제 + 이유/대처법) + 구버전 세이브 지원(1.2~1.12 숫자 ID, 1.13~1.17 옛 팔레트, 숫자 ID 표는 minecraft-data `legacy.json`) + Y 오프셋 자동(-62/+2). 테스트 185개 | 완료 (실제 1.6 맵 변환 + 헤드리스 로드 확인, 인게임 육안 미검증) | ORD-029 | QA-019 |
 
 ## 상세 내역
 
@@ -239,7 +240,21 @@
   - 검증 도구: `verify/headless_verify.py` + 개발 전용 Lua 모드 `verify/lua_mods/mc_convert_verify` (임시 폴더 복사본에서만 사용, 게임플레이 기능 없음). VoxeLibre 등록 노드 2536개를 덤프해 대응표 대상 노드 1119개가 모두 실재함을 테스트로 확인.
 - **검증:** 합성 `.mca`/`level.dat` 를 코드로 만들어 단위 테스트 135개 통과 (NBT, 비트 패킹, 팔레트 경계, 좌표 변환, 대응표, 맵블록 왕복, 월드 쓰기, 취소, 손상 청크, 병렬 결과 동일성, GUI 흐름, 명령줄(spawn 병렬)). 헤드리스 Luanti 5.18 + VoxeLibre 에서 변환 월드(v28, v29 각각)를 열어 노드 이름/`param2` 일치, 오류 로그 0건, 햇빛/동굴 어둠/횃불 빛 확인. **미검증:** 실제 자바판 세이브, 실제 Luanti 클라이언트 화면(빛과 방향 블록의 모양), `zstandard` 패키지 경로(이 PC 는 3.14 표준 zstd 사용).
 - **발견/조치:** 실측으로 Luanti 가 `param1=0` 월드의 빛을 다시 계산해 주지 않음을 확인해 조명 계산을 추가(DEC-044). 변환 보고서 파일의 소요 시간이 두 번 계산되던 문제 수정. 취소는 작업 묶음(최대 32청크) 사이에서만 확인되어 작은 월드에서는 취소 반응이 느릴 수 있음.
-- **한계:** 엔티티, 블록 엔티티, 바이옴 색, 계단 모서리, 문 열림, 연결형 블록 미변환. 방향 블록은 기본 규칙만. 대응표 1311개 중 정확 대응 857 + 의도적 공기 30, 규칙 근사 211, 대응 없음(돌 대체) 213. 네더/엔드 미변환. 1.18 미만 세이브 미지원.
+- **한계:** 엔티티, 블록 엔티티, 바이옴 색, 계단 모서리, 문 열림, 연결형 블록 미변환. 방향 블록은 기본 규칙만. 대응표 1311개 중 정확 대응 857 + 의도적 공기 30, 규칙 근사 211, 대응 없음(돌 대체) 213. 네더/엔드 미변환. 1.18 미만 세이브 미지원. (-> DEV-015 에서 1.2~1.17 지원 추가)
+
+### DEV-015 — 구버전 마크 세이브 지원 + 0노드 안전장치 (ORD-029)
+
+- **마일스톤:** 변환기 / **작업 주체:** 메인 에이전트 / **커밋:** `168bb69 fix(converter): 0노드 변환 안전장치 ...`, `0df884b feat(converter): 1.18 미만(1.2~1.17) 세이브 지원 + Y 오프셋 자동 선택`, `docs: ORD-029 ...` (push 하지 않음)
+- **오더/질문:** ORD-029, QA-019 / DEC-051 ~ DEC-055 (DEC-048 변경됨)
+- **원인 분석:** 실제 맵의 사전 점검은 "표본이 모두 1.18 미만"으로 정상 거부. 그러나 GUI 는 점검 오류 뒤에도 '변환 시작'이 가능했고, `convert_world` 가 점검 결과 없이 `scan_world(sample_size=0)` 으로 대신해 거부 점검이 빠졌다. 0노드 결과를 막는 장치도 없어 빈 월드가 남았다.
+- **내용:**
+  - 안전장치(1차 커밋): `pipeline.convert_world` 가 표본 없는 점검이면 다시 점검, `_reject_unreadable_sample`, 0노드면 `writer.discard()` 후 `describe_empty_result()` 문구로 `ConversionError`. `job.py` 는 예상 못한 오류의 traceback 을 `detail` 로 분리, `gui.py` 는 오류 창에 전체 문구, `cli.py` 는 강조 배너.
+  - 읽기: `anvil.py` 에 형식 판별(`detect_chunk_format`), 1.2~1.12 `Blocks/Add/Data` 해석(청크 열 단위, 문/큰 꽃 윗칸 보정), 1.13~1.17 `Palette/BlockStates`(DataVersion 2529 기준으로 넘나드는/넘지 않는 패킹, `unpack_spanning_palette_indices` numpy 벡터화), `Level.Status`/`TerrainPopulated` 처리. 1.18+ 경로는 변경 없음.
+  - 숫자 ID 표: `build_legacy_blocks.py`(고정 커밋 URL + SHA-256 검사) -> `legacy_blocks.json`(1682개), `legacy_blocks.py`(`LegacyBlockTable`: 메타 대체, 모르는 ID -> `legacy:unknown_id_N`, 문 윗칸 키). `block_map.json` 에 `sign`/`wall_sign` 별칭 2줄.
+  - Y 오프셋: `choose_y_offset`/`resolve_options`, `ScanResult.auto_y_offset(_reason)`, `ConversionReport.y_offset_auto`. GUI 콤보박스(`자동`/2/-62/직접 입력) + 안내 문구, CLI `--y-offset auto|정수`, `summary.describe_y_offset`.
+  - 보고서: Y 오프셋과 선택 이유, 청크 형식별 개수, 장식 전 청크 수, 숫자 ID 표에 없는 블록(ID별 칸 수), 구버전 한계 문구. 청크 사유 이름 "1.18 미만" -> "미지원 형식".
+- **검증:** 테스트 135 -> 142(안전장치) -> 185개 모두 통과(약 53초, 헤드리스 VoxeLibre 로드 4건 포함: 구버전 문 방향 월드 추가). 실제 맵 `Empirepolis 1.6. with miami` 를 `%TEMP%\conv_test` 로 CLI 변환: 청크 15,968개 전부 변환(1.2~1.12, 장식 전 518), 노드 199,037,861개, 맵블록 79,760개(41.1 MiB), 37.7초(작업자 4). 돌 대체 0, 표에 없는 ID 0, 규칙 근사(공기) 피스톤 665칸. 스폰 `/teleport 2046 75 2493`(기둥 암반 -62, 최상단 돌 73). 헤드리스 Luanti 5.18 로 임시 복사본을 열어 표본 33칸 일치, ERROR 0건 후 서버 종료(사용자의 실행 중인 Luanti 클라이언트는 건드리지 않음). 시험 월드/임시 파일 삭제. **미검증:** 인게임 화면, 1.13~1.17 및 1.18+ 실제 세이브(합성 세이브로만 확인).
+- **한계:** 네더/엔드 미변환, 블록 엔티티 정보(침대 색/화분/머리/깃발/간판 글) 손실, 1.6 이하 모드가 쓴 174~255 번 ID 는 1.12 바닐라 블록으로 잘못 보일 수 있음, McRegion `.mcr` 미지원. 숫자 ID 표의 MIT 는 README 표기 기준(LICENSES 7-2 항목 14).
 
 ## 파일별 인덱스 (변경 이력 역추적용)
 
@@ -277,7 +292,10 @@
 | `converter/*.py`, `converter/block_map.json`, `converter/requirements.txt`, `converter/data/*`, `converter/verify/*`, `converter/tests/*`, `converter/MANUAL_TEST.md`, `converter/.gitignore` | DEV-014 |
 | `converter_start.bat`, `README.md` (변환기 절) | DEV-014 |
 | `DOCS/USER_ORDERS.md`, `QA_LOG.md`, `DEV_HISTORY.md`, `LICENSES.md` (5-1, 7-2 항목 12~13) | DEV-014 |
+| `converter/legacy_blocks.py`, `converter/legacy_blocks.json`, `converter/build_legacy_blocks.py`, `converter/tests/test_legacy.py` | DEV-015 |
+| `converter/anvil.py`, `pipeline.py`, `job.py`, `gui.py`, `cli.py`, `summary.py`, `block_map.json`, `tests/*`, `MANUAL_TEST.md` (구버전 지원, 0노드 안전장치) | DEV-015 |
+| `README.md` (변환기 절), `DOCS/USER_ORDERS.md`, `QA_LOG.md`, `DEV_HISTORY.md`, `LICENSES.md` (5-1, 7-2 항목 14) | DEV-015 |
 
 ---
 
-<!-- 새 작업은 인덱스 표, 상세 내역, 파일별 인덱스에 DEV-015부터 이어서 추가한다. -->
+<!-- 새 작업은 인덱스 표, 상세 내역, 파일별 인덱스에 DEV-016부터 이어서 추가한다. -->

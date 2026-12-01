@@ -66,14 +66,14 @@
 
 ## 마인크래프트(Java) 세이브 변환기 (`converter/`)
 
-마인크래프트 **자바판 1.18 이상** 세이브를 VoxeLibre 용 **새 Luanti 월드**로 바꾸는 외부 파이썬 창 프로그램입니다. (모드가 아니라 Luanti 밖에서 따로 실행하며, 원본 세이브는 건드리지 않습니다.)
+마인크래프트 **자바판 1.2 이상**(Anvil `.mca`, 1.2~1.12 숫자 ID 세이브와 1.13~1.17 세이브 포함) 세이브를 VoxeLibre 용 **새 Luanti 월드**로 바꾸는 외부 파이썬 창 프로그램입니다. (모드가 아니라 Luanti 밖에서 따로 실행하며, 원본 세이브는 건드리지 않습니다.) Y 오프셋은 기본 '자동'으로, 1.18+ 세이브는 +2, 그 이전 세이브는 -62 를 써서 바닥 베드록이 VoxeLibre 바닥(-62)에 오게 합니다. 변환된 블록이 0개이면 빈 월드를 만들지 않고 이유를 알려 줍니다.
 
 1. 처음 한 번: `python -m pip install -r converter/requirements.txt`
 2. `converter_start.bat` 두 번 클릭 → 세이브 폴더 선택 → **사전 점검**(청크 수, 예상 시간/용량 확인) → **변환 시작**
 3. Luanti 메인 메뉴의 월드 목록에서 만들어진 월드를 선택 (출력 폴더 기본값은 Luanti 의 `worlds`)
 
 창 없이 쓰려면 `python -m converter --help`. 단위 테스트는 `python -m unittest discover -s converter/tests -t .`.
-**아직 실제 자바판 세이브로는 검증하지 않았습니다**(합성 세이브와 헤드리스 서버로만 검증). 확인 절차와 알려진 한계는 `converter/MANUAL_TEST.md`, 설계 결정은 `DOCS/USER_ORDERS.md` 의 DEC-037~048 참고.
+실제 세이브는 1.6 시절 맵(Empirepolis, 청크 15,968개)으로 변환과 헤드리스 서버 로드까지 확인했습니다. 1.18+ 실제 세이브와 인게임 화면은 아직 확인하지 않았습니다. 확인 절차와 알려진 한계는 `converter/MANUAL_TEST.md`, 설계 결정은 `DOCS/USER_ORDERS.md` 의 DEC-037~048, DEC-051~055 참고.
 
 ## 개발 명령어 (프로젝트 루트, PowerShell)
 
