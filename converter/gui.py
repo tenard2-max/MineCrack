@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import os
 import queue
+import subprocess
 import time
 import tkinter as tk
 from pathlib import Path
@@ -99,6 +100,8 @@ class ConverterApp:
         self.cancel_button.pack(side=tk.LEFT)
         self.open_button = ttk.Button(buttons, text="결과 폴더 열기", command=self._open_output_dir)
         self.open_button.pack(side=tk.RIGHT)
+        self.luanti_button = ttk.Button(buttons, text="Luanti 에서 열기", command=self._open_in_luanti)
+        self.luanti_button.pack(side=tk.RIGHT, padx=6)
 
         ttk.Label(frame, text="실행 전 요약").grid(row=5, column=0, sticky="nw", pady=(10, 0))
         self.summary_text = tk.Text(frame, height=8, wrap="word", state="disabled", background="#f6f6f6")
@@ -231,6 +234,21 @@ class ConverterApp:
         else:
             messagebox.showinfo("폴더 열기", f"폴더: {target}")
 
+    def _open_in_luanti(self) -> None:
+        """변환된 월드를 Luanti 에서 바로 연다. 실행 도우미 tools/start_luanti.ps1 을 호출한다."""
+        if not self.last_report or self.last_report.cancelled:
+            messagebox.showinfo("Luanti 열기", "먼저 변환을 완료하세요.")
+            return
+        project_root = Path(__file__).resolve().parent.parent
+        helper = project_root / "tools" / "start_luanti.ps1"
+        world_name = self.last_report.output_dir.name
+        subprocess.Popen(
+            ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(helper),
+             "-World", world_name, "-GameId", "VoxeLibre"],
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+        )
+        self.status_var.set(f"Luanti 실행: {world_name}")
+
     def _on_close(self) -> None:
         if self.job.running:
             if not messagebox.askyesno("종료", "작업이 실행 중입니다. 취소하고 종료할까요?\n(만들던 월드는 삭제됩니다)"):
@@ -250,7 +268,9 @@ class ConverterApp:
         for button in (self.scan_button, self.start_button, self.world_browse_button, self.output_browse_button):
             button.state(["disabled"] if busy else ["!disabled"])
         self.cancel_button.state(["!disabled"] if busy else ["disabled"])
-        self.open_button.state(["!disabled"] if self.last_report and not self.last_report.cancelled else ["disabled"])
+        result_ready = bool(self.last_report) and not self.last_report.cancelled and not busy
+        self.open_button.state(["!disabled"] if result_ready else ["disabled"])
+        self.luanti_button.state(["!disabled"] if result_ready else ["disabled"])
 
     def _set_summary(self, text: str) -> None:
         self.summary_text.configure(state="normal")
