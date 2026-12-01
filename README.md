@@ -64,6 +64,17 @@
 
 **결정적 배치 격자 (M4, 아직 맵 생성에는 연결되지 않음)**: `grid.lua` 가 월드를 `region_size`(256) 구역으로 나누고, 구역마다 시드와 구역 좌표로 만든 난수로 성 유무(밀도 `castle_density`), 위치, 성문 방향을 정합니다. 어느 청크에서 물어도 결과가 같으며, 청크를 가로지르는 성은 조각으로 나눠 그려도 한 번에 그린 것과 같음을 테스트로 증명했습니다. 자동 배치(`mapgen.lua`)는 M5 입니다.
 
+## 마인크래프트(Java) 세이브 변환기 (`converter/`)
+
+마인크래프트 **자바판 1.18 이상** 세이브를 VoxeLibre 용 **새 Luanti 월드**로 바꾸는 외부 파이썬 창 프로그램입니다. (모드가 아니라 Luanti 밖에서 따로 실행하며, 원본 세이브는 건드리지 않습니다.)
+
+1. 처음 한 번: `python -m pip install -r converter/requirements.txt`
+2. `converter_start.bat` 두 번 클릭 → 세이브 폴더 선택 → **사전 점검**(청크 수, 예상 시간/용량 확인) → **변환 시작**
+3. Luanti 메인 메뉴의 월드 목록에서 만들어진 월드를 선택 (출력 폴더 기본값은 Luanti 의 `worlds`)
+
+창 없이 쓰려면 `python -m converter --help`. 단위 테스트는 `python -m unittest discover -s converter/tests -t .`.
+**아직 실제 자바판 세이브로는 검증하지 않았습니다**(합성 세이브와 헤드리스 서버로만 검증). 확인 절차와 알려진 한계는 `converter/MANUAL_TEST.md`, 설계 결정은 `DOCS/USER_ORDERS.md` 의 DEC-037~048 참고.
+
 ## 개발 명령어 (프로젝트 루트, PowerShell)
 
 ```powershell

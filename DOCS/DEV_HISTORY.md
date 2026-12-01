@@ -33,6 +33,7 @@
 | DEV-011 | 2026-11-26 | M4 | 지면 보정(`ground.lua`, `placement.level_site`, `terrain.lua`, `/spawn_castle` 지면 보정), 결정적 배치 격자 `grid.lua`, 청크 조각 합성 증명, 서버 합성 지형 시나리오 | 완료 (인게임 육안 미검증) | ORD-015 | QA-013, QA-014 |
 | DEV-012 | 2026-11-26 | M4 보완 | 성문 진입로(`approach.lua`, `placement.level_site` 연동, 설정 `castle_gate_approach`, `approach_max_length`), 서버 BFS 도달성 시나리오 | 완료 (인게임 육안 미검증) | ORD-016 | QA-014 |
 | DEV-013 | 2026-11-26 | 방향 전환 | 오픈소스 모드 10개와 의존 모드, Minetest Game 설치, 시작 시 고르는 월드 2개 (`tools/install_open_mods.ps1`). 새 모드 코드 없음 | 완료 (서버 로드 확인, 인게임 육안 미검증) | ORD-017, ORD-018 | QA-015 |
+| DEV-014 | 2026-12-01 | 변환기 | 마인크래프트 자바판 세이브 -> Luanti(VoxeLibre) 새 월드 변환기 `converter/` (tkinter 창 + 명령줄, `converter_start.bat`). NBT/.mca 읽기, 블록 대응표, 맵블록 v28/v29 쓰기, 조명 계산, 테스트 135개, 헤드리스 Luanti 검증 | 완료 (**실제 자바판 세이브 미검증**) | ORD-026 | QA-017, QA-018 |
 
 ## 상세 내역
 
@@ -226,6 +227,20 @@
 - **검증:** 헤드리스 서버로 두 월드를 각각 약 75초 구동해 Lua 오류 없이 `listening` 까지 도달함을 로그로 확인(deprecated 경고만 있음). **미검증:** 인게임에서 각 모드의 구조물이 실제로 생성되는지, 구조물끼리 겹치는지, 호환성 세부(노드 이름 차이).
 - **한계:** 10개 중 5개 이상이 `default` 를 요구해 VoxeLibre 에서는 쓸 수 없어 월드를 2개로 분리. simple_ruins 는 AGPL, 미디어 라이선스 혼재(CREDITS.md). winget 으로 Luanti 를 업데이트하면 포터블 폴더가 바뀔 수 있어 스크립트를 다시 실행해야 한다.
 
+### DEV-014 — 마인크래프트(Java) 세이브 -> Luanti 월드 변환기 (ORD-026)
+
+- **마일스톤:** 변환기 / **작업 주체:** 메인 에이전트 / **커밋:** `feat(converter): NBT/mca 읽기`, `feat(converter): 블록 대응표`, `feat(converter): Luanti 맵블록 쓰기`, `feat(converter): GUI`, `docs: ORD-026` (push 하지 않음)
+- **오더/질문:** ORD-026, QA-017, QA-018 / DEC-037 ~ DEC-048
+- **내용:**
+  - 읽기: `nbt.py`(자체 NBT), `anvil.py`(region 헤더, 압축 gzip/zlib, 1.18+ `sections[].block_states` 팔레트와 비트 언패킹, 구형 `Level` 형식과 `Status != full` 구분).
+  - 변환: `blockmap.py` + `block_map.json`(명시 항목 + 가족 패턴 + 별칭 + 접미사 규칙, 방향 `param2` 처리기), `pipeline.py`(청크 열 -> 맵블록, z 뒤집기, y 오프셋, 병렬, 취소, 사전 점검 표본 추정, 보고서), `lighting.py`(햇빛 + 인공 빛).
+  - 쓰기: `mapblock.py`(직렬화 v28 zlib / v29 zstd, 역직렬화), `worldwriter.py`(`map.sqlite`, `world.mt`, `map_meta.txt`, 중복 폴더 이름 방지).
+  - UI: `gui.py`(tkinter), `job.py`(스레드 + 메시지 큐), `summary.py`(요약 문장), `cli.py`, `__main__.py`, 루트 `converter_start.bat`, `README.md` 에 짧은 절.
+  - 검증 도구: `verify/headless_verify.py` + 개발 전용 Lua 모드 `verify/lua_mods/mc_convert_verify` (임시 폴더 복사본에서만 사용, 게임플레이 기능 없음). VoxeLibre 등록 노드 2536개를 덤프해 대응표 대상 노드 1119개가 모두 실재함을 테스트로 확인.
+- **검증:** 합성 `.mca`/`level.dat` 를 코드로 만들어 단위 테스트 135개 통과 (NBT, 비트 패킹, 팔레트 경계, 좌표 변환, 대응표, 맵블록 왕복, 월드 쓰기, 취소, 손상 청크, 병렬 결과 동일성, GUI 흐름, 명령줄(spawn 병렬)). 헤드리스 Luanti 5.18 + VoxeLibre 에서 변환 월드(v28, v29 각각)를 열어 노드 이름/`param2` 일치, 오류 로그 0건, 햇빛/동굴 어둠/횃불 빛 확인. **미검증:** 실제 자바판 세이브, 실제 Luanti 클라이언트 화면(빛과 방향 블록의 모양), `zstandard` 패키지 경로(이 PC 는 3.14 표준 zstd 사용).
+- **발견/조치:** 실측으로 Luanti 가 `param1=0` 월드의 빛을 다시 계산해 주지 않음을 확인해 조명 계산을 추가(DEC-044). 변환 보고서 파일의 소요 시간이 두 번 계산되던 문제 수정. 취소는 작업 묶음(최대 32청크) 사이에서만 확인되어 작은 월드에서는 취소 반응이 느릴 수 있음.
+- **한계:** 엔티티, 블록 엔티티, 바이옴 색, 계단 모서리, 문 열림, 연결형 블록 미변환. 방향 블록은 기본 규칙만. 대응표 1311개 중 정확 대응 857 + 의도적 공기 30, 규칙 근사 211, 대응 없음(돌 대체) 213. 네더/엔드 미변환. 1.18 미만 세이브 미지원.
+
 ## 파일별 인덱스 (변경 이력 역추적용)
 
 | 파일 | 만들거나 수정한 작업 |
@@ -259,7 +274,10 @@
 | `tools/testmods/ai_worldgen_selftest/terrain_scenarios.lua`, `init.lua` (M4 시나리오), `tools/run_selftest.ps1` (`-FlatMode`) | DEV-011, 일부 DEV-012 수정 |
 | `mods/ai_worldgen/approach.lua`, `tests/test_approach.lua`, `tools/testmods/ai_worldgen_selftest/engine_walk.lua` | DEV-012 |
 | `mods/ai_worldgen/ground.lua`, `placement.lua`, `commands.lua`, `config.lua`, `settingtypes.txt`, `tests/test_config.lua`, `tests/MANUAL_TEST_M4.md` (진입로 수정) | DEV-012 |
+| `converter/*.py`, `converter/block_map.json`, `converter/requirements.txt`, `converter/data/*`, `converter/verify/*`, `converter/tests/*`, `converter/MANUAL_TEST.md`, `converter/.gitignore` | DEV-014 |
+| `converter_start.bat`, `README.md` (변환기 절) | DEV-014 |
+| `DOCS/USER_ORDERS.md`, `QA_LOG.md`, `DEV_HISTORY.md`, `LICENSES.md` (5-1, 7-2 항목 12~13) | DEV-014 |
 
 ---
 
-<!-- 새 작업은 인덱스 표, 상세 내역, 파일별 인덱스에 DEV-013부터 이어서 추가한다. -->
+<!-- 새 작업은 인덱스 표, 상세 내역, 파일별 인덱스에 DEV-015부터 이어서 추가한다. -->
