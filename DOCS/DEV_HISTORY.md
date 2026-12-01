@@ -35,6 +35,7 @@
 | DEV-013 | 2026-11-26 | 방향 전환 | 오픈소스 모드 10개와 의존 모드, Minetest Game 설치, 시작 시 고르는 월드 2개 (`tools/install_open_mods.ps1`). 새 모드 코드 없음 | 완료 (서버 로드 확인, 인게임 육안 미검증) | ORD-017, ORD-018 | QA-015 |
 | DEV-014 | 2026-12-01 | 변환기 | 마인크래프트 자바판 세이브 -> Luanti(VoxeLibre) 새 월드 변환기 `converter/` (tkinter 창 + 명령줄, `converter_start.bat`). NBT/.mca 읽기, 블록 대응표, 맵블록 v28/v29 쓰기, 조명 계산, 테스트 135개, 헤드리스 Luanti 검증 | 완료 (**실제 자바판 세이브 미검증**) | ORD-026 | QA-017, QA-018 |
 | DEV-015 | 2026-12-01 | 변환기 | 0노드 안전장치(항상 표본 점검, 0노드면 월드 삭제 + 이유/대처법) + 구버전 세이브 지원(1.2~1.12 숫자 ID, 1.13~1.17 옛 팔레트, 숫자 ID 표는 minecraft-data `legacy.json`) + Y 오프셋 자동(-62/+2). 테스트 185개 | 완료 (실제 1.6 맵 변환 + 헤드리스 로드 확인, 인게임 육안 미검증) | ORD-029 | QA-019 |
+| DEV-016 | 2026-12-01 | 변환기 | 변환 월드 시작 위치 기록: 변환된 지면 위를 찾아 `players.sqlite`(singleplayer)와 `mod_storage.sqlite`(VoxeLibre 월드 스폰)에 기록(엔진 스키마 그대로), 보고서/GUI/CLI 안내, 기존 월드 보정 도구 `converter.fix_start`. 테스트 204개. Empirepolis 월드 보정 | 완료 (엔진 읽기/헤드리스 확인, **실제 착지는 사용자 인게임 확인 대기**) | ORD-030 | QA-020 |
 
 ## 상세 내역
 
@@ -256,6 +257,20 @@
 - **검증:** 테스트 135 -> 142(안전장치) -> 185개 모두 통과(약 53초, 헤드리스 VoxeLibre 로드 4건 포함: 구버전 문 방향 월드 추가). 실제 맵 `Empirepolis 1.6. with miami` 를 `%TEMP%\conv_test` 로 CLI 변환: 청크 15,968개 전부 변환(1.2~1.12, 장식 전 518), 노드 199,037,861개, 맵블록 79,760개(41.1 MiB), 37.7초(작업자 4). 돌 대체 0, 표에 없는 ID 0, 규칙 근사(공기) 피스톤 665칸. 스폰 `/teleport 2046 75 2493`(기둥 암반 -62, 최상단 돌 73). 헤드리스 Luanti 5.18 로 임시 복사본을 열어 표본 33칸 일치, ERROR 0건 후 서버 종료(사용자의 실행 중인 Luanti 클라이언트는 건드리지 않음). 시험 월드/임시 파일 삭제. **미검증:** 인게임 화면, 1.13~1.17 및 1.18+ 실제 세이브(합성 세이브로만 확인).
 - **한계:** 네더/엔드 미변환, 블록 엔티티 정보(침대 색/화분/머리/깃발/간판 글) 손실, 1.6 이하 모드가 쓴 174~255 번 ID 는 1.12 바닐라 블록으로 잘못 보일 수 있음, McRegion `.mcr` 미지원. 숫자 ID 표의 MIT 는 README 표기 기준(LICENSES 7-2 항목 14).
 
+### DEV-016 — 변환 월드 시작 위치 기록과 기존 월드 보정 (ORD-030)
+
+- **마일스톤:** 변환기 / **작업 주체:** 메인 에이전트 / **커밋:** `fix(converter): 변환 월드 시작 위치 기록 ...`, `docs: ORD-030 ...` (push 하지 않음)
+- **오더/질문:** ORD-030, QA-020 / DEC-056 ~ DEC-058
+- **원인 분석:** 사용자 월드의 `debug.txt` 로 확인 — 접속 9초 후 `died at (0,-314,1)`, 리스폰 `(-1, 0, -1)` 에서 재추락. `players.sqlite` 의 singleplayer 는 pos (-10,-5125,-10)(BS=10 -> 실제 y -512.5), hp 0. 변환 맵은 정상이며 시작 위치가 원점 허공인 것이 원인. VoxeLibre `mcl_spawn` 은 월드 스폰이 저장돼 있지 않으면 `static_spawnpoint` 또는 (0,8,0) 을 쓴다(`mcl_spawn/init.lua`).
+- **내용:**
+  - `startpoint.py`: 변환한 `map.sqlite` 를 읽기 전용으로 읽어 스폰 기둥의 맨 위 비공기 노드 + 1, 쓸 수 없으면 반경 8 근처, 그래도 없으면 변환 영역 중심 부근(마른 땅 우선). 맵블록 역직렬화는 기존 `mapblock.deserialize_mapblock` 재사용.
+  - `playerdb.py`: 엔진이 만든 DB 의 CREATE 문을 그대로 쓴 `players.sqlite` 4개 테이블 + `mod_storage.sqlite` 의 `entries`. singleplayer 행(위치 x BS 10, hp 20, breath 10)과 `mcl_spawn_world_spawn_point` = `(x,y,z)`. 기존 파일은 건드리지 않음, 보정 모드는 `.bak` 백업 후 위치/체력/호흡만 갱신(UPSERT).
+  - `pipeline.py`: 변환 끝에서 `flush` 후 `_record_start_position`, 보고서 `[시작 위치]` 절, `ConversionReport.start_position/start_files`. `gui.py` 완료 창과 `cli.py` 끝줄에 "시작 위치: (x, y, z) (첫 접속 시 자동으로 여기서 시작)", 기존 teleport 안내 유지.
+  - `fix_start.py`: `python -m converter.fix_start <월드> [--near X Z] [--dry-run]`. Luanti 실행 중이면 거부, 이전/이후 값 출력.
+  - 검증 도구: `verify/headless_verify.py` 에 `read_databases_via_engine`(엔진 `--migrate-players/--migrate-mod-storage files` 로 엔진이 읽은 값 확인, 엔진이 새로 만든 players.sqlite 스키마 얻기), 검증 모드에 `world_spawn` 확인 항목.
+- **검증:** 테스트 185 -> 204개 모두 통과(새 19개, 약 105초). 수정한 월드를 임시 복사본에서 헤드리스 Luanti 5.18 + VoxeLibre 로 열어 ERROR 0건, 월드 스폰 (2046,74,2493), (2046,73,2493)=돌, 위 칸=공기. 엔진이 읽은 플레이어 position (20460,740,24930), hp 20, breath 10. 엔진이 새로 만든 players.sqlite 스키마와 우리 스키마 일치. 실제 월드: 백업 후 보정, `map.sqlite` 해시 불변. 시험 복사본/임시 폴더 삭제. **미검증:** 클라이언트 접속(실제 착지).
+- **한계:** `on_newplayer` 콜백 미실행(기본 설정 영향 없음), `mcl_compass:recovery_pos` 는 옛 사망 위치(허공)로 남음, 스폰 기둥 맨 위가 나무/지붕이면 그 위에 섬.
+
 ## 파일별 인덱스 (변경 이력 역추적용)
 
 | 파일 | 만들거나 수정한 작업 |
@@ -295,7 +310,10 @@
 | `converter/legacy_blocks.py`, `converter/legacy_blocks.json`, `converter/build_legacy_blocks.py`, `converter/tests/test_legacy.py` | DEV-015 |
 | `converter/anvil.py`, `pipeline.py`, `job.py`, `gui.py`, `cli.py`, `summary.py`, `block_map.json`, `tests/*`, `MANUAL_TEST.md` (구버전 지원, 0노드 안전장치) | DEV-015 |
 | `README.md` (변환기 절), `DOCS/USER_ORDERS.md`, `QA_LOG.md`, `DEV_HISTORY.md`, `LICENSES.md` (5-1, 7-2 항목 14) | DEV-015 |
+| `converter/startpoint.py`, `converter/playerdb.py`, `converter/fix_start.py`, `converter/tests/test_startpoint.py` | DEV-016 |
+| `converter/pipeline.py`, `worldwriter.py`, `gui.py`, `cli.py`, `verify/headless_verify.py`, `verify/lua_mods/mc_convert_verify/init.lua`, `tests/test_headless.py`, `tests/test_gui_and_job.py`, `MANUAL_TEST.md` (시작 위치) | DEV-016 |
+| `README.md` (변환기 절), `DOCS/USER_ORDERS.md`, `QA_LOG.md`, `DEV_HISTORY.md` | DEV-016 |
 
 ---
 
-<!-- 새 작업은 인덱스 표, 상세 내역, 파일별 인덱스에 DEV-016부터 이어서 추가한다. -->
+<!-- 새 작업은 인덱스 표, 상세 내역, 파일별 인덱스에 DEV-017부터 이어서 추가한다. -->
