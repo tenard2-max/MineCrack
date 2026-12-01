@@ -6,3 +6,6 @@ tools/bin/
 testworld/
 *.log
 debug.txt
+
+# 변환 테스트용 마인크래프트 세이브 (용량 큼, 저장소 제외)
+Empirepolis*/
