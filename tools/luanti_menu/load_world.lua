@@ -124,19 +124,20 @@ local function read_world_gameid(world_dir)
 	return world_settings and world_settings:get("gameid") or nil
 end
 
+-- path 가 dir 바로 아래(또는 더 깊은 곳)에 있는지 본다. 대소문자는 무시한다.
+local function is_inside_dir(path, dir)
+	local prefix = normalize_path(dir):lower() .. "/"
+	return normalize_path(path):lower():sub(1, #prefix) == prefix
+end
+
 -- 선택한 폴더를 검사해 문제가 있으면 안내문(문자열)을, 정상이면 nil 을 돌려준다.
-local function validate_world_source(source_dir, worlds_dir)
+local function validate_world_source(source_dir)
 	if not is_dir_safe(source_dir) then
 		return "폴더를 찾을 수 없습니다."
 	end
 	if dir_has_entry(source_dir, "world.mt", false) then
 		if path_basename(source_dir) == "" then
 			return "드라이브 루트는 불러올 수 없습니다."
-		end
-		local source_norm = normalize_path(source_dir):lower()
-		local worlds_norm = normalize_path(worlds_dir):lower()
-		if source_norm:sub(1, #worlds_norm + 1) == worlds_norm .. "/" then
-			return "이미 worlds 폴더 안의 월드입니다. 게임 아이콘 탭에서 확인하세요."
 		end
 		return nil
 	end
@@ -146,27 +147,53 @@ local function validate_world_source(source_dir, worlds_dir)
 	return "Luanti 월드 폴더가 아닙니다. (world.mt 없음)"
 end
 
--- 복사한 월드를 목록에서 선택하고 그 월드의 게임 탭으로 전환한다.
-local function select_world_in_menu(world_name, gameid)
+-- 메뉴 월드 목록에서 world_dir 과 같은 경로의 월드를 찾아 선택하고, 그 월드의 게임 탭으로 전환한다.
+-- 경로로 비교하므로 world.mt 의 world_name 과 폴더 이름이 달라도 정확히 맞는다.
+-- 찾으면 (월드 이름, 게임 설치 여부, gameid) 를, 못 찾으면 nil 을 돌려준다.
+local function select_world_in_menu(world_dir)
 	menudata.worldlist:refresh()
+	local wanted_path = normalize_path(world_dir):lower()
 	for raw_index, world in ipairs(menudata.worldlist:get_raw_list()) do
-		if world.name == world_name then
+		if world.path and normalize_path(world.path):lower() == wanted_path then
 			core.settings:set("mainmenu_last_selected_world", raw_index)
-			break
+			local game = world.gameid and pkgmgr.find_by_gameid(world.gameid)
+			if game then
+				apply_game(game)
+			end
+			return world.name, game ~= nil, world.gameid
 		end
 	end
-	local game = gameid and pkgmgr.find_by_gameid(gameid)
-	if game then
-		apply_game(game)
-		return true
-	end
-	return false
+	return nil
 end
 
--- 월드 폴더를 worlds 로 복사한다. 성공하면 true, 실패하면 false (이유는 load_world_status).
+-- worlds 폴더 안에 이미 있는 월드(변환기가 바로 만든 월드 등)는 복사하지 않고 목록에서 선택만 한다.
+-- 성공하면 true, 실패하면 false (이유는 load_world_status).
+local function open_existing_world(world_dir)
+	if not dir_has_entry(world_dir, "world.mt", false) then
+		load_world_status = "Luanti 월드 폴더가 아닙니다. (world.mt 없음)"
+		return false
+	end
+	local world_name, game_installed, gameid = select_world_in_menu(world_dir)
+	if world_name == nil then
+		load_world_status = "월드 목록에서 찾지 못했습니다. 게임 아이콘 탭을 확인하세요."
+		return false
+	end
+	if game_installed then
+		load_world_status = "선택함: " .. world_name
+	else
+		load_world_status = "'" .. world_name .. "' 의 게임 '" .. tostring(gameid) .. "' 이(가) 설치되어 있지 않습니다."
+	end
+	return true
+end
+
+-- 선택한 폴더를 worlds 로 복사해 불러온다. 성공하면 true, 실패하면 false (이유는 load_world_status).
 local function import_world(source_dir)
 	local worlds_dir = core.get_user_path() .. DIR_DELIM .. "worlds"
-	local problem = validate_world_source(source_dir, worlds_dir)
+	if is_inside_dir(source_dir, worlds_dir) then
+		return open_existing_world(source_dir)
+	end
+
+	local problem = validate_world_source(source_dir)
 	if problem then
 		load_world_status = problem
 		return false
@@ -182,13 +209,7 @@ local function import_world(source_dir)
 		return false
 	end
 
-	local gameid = read_world_gameid(target_dir)
-	if select_world_in_menu(target_name, gameid) then
-		load_world_status = "불러옴: " .. target_name
-	else
-		load_world_status = "불러왔지만 게임 '" .. tostring(gameid) .. "' 이(가) 설치되어 있지 않습니다."
-	end
-	return true
+	return open_existing_world(target_dir)
 end
 
 --------------------------------------------------------------------------------
