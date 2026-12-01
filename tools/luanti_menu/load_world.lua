@@ -59,8 +59,22 @@ local function path_basename(path)
 	return name
 end
 
+-- 메뉴 API 는 읽을 수 없는 경로(비어 있는 카드리더 드라이브 등)에서 예외를 던진다.
+-- 탐색 중 오류로 메뉴 전체가 멈추지 않도록 항상 안전 래퍼를 통해 호출한다.
+local function is_dir_safe(path)
+	local ok, result = pcall(core.is_dir, path)
+	return ok and result == true
+end
+
+local function get_dir_list_safe(path, want_dirs)
+	local ok, result = pcall(core.get_dir_list, path, want_dirs)
+	if ok and type(result) == "table" then
+		return result
+	end
+	return {}
+end
 local function dir_has_entry(dir, entry_name, want_dirs)
-	for _, name in ipairs(core.get_dir_list(dir, want_dirs) or {}) do
+	for _, name in ipairs(get_dir_list_safe(dir, want_dirs)) do
 		if name == entry_name then
 			return true
 		end
@@ -73,7 +87,7 @@ local function list_drive_letters()
 	local letters = {}
 	for code = string.byte("C"), string.byte("Z") do
 		local letter = string.char(code)
-		if core.is_dir(letter .. ":/") then
+		if is_dir_safe(letter .. ":/") then
 			table.insert(letters, letter)
 		end
 	end
@@ -82,7 +96,7 @@ end
 
 local function list_subdirs(dir)
 	local names = {}
-	for _, name in ipairs(core.get_dir_list(dir, true) or {}) do
+	for _, name in ipairs(get_dir_list_safe(dir, true)) do
 		if name ~= "." and name ~= ".." then
 			table.insert(names, name)
 		end
@@ -98,7 +112,7 @@ end
 local function find_free_world_name(worlds_dir, base_name)
 	local candidate = base_name
 	local suffix = 2
-	while core.is_dir(worlds_dir .. DIR_DELIM .. candidate) do
+	while is_dir_safe(worlds_dir .. DIR_DELIM .. candidate) do
 		candidate = base_name .. "_" .. suffix
 		suffix = suffix + 1
 	end
@@ -112,7 +126,7 @@ end
 
 -- 선택한 폴더를 검사해 문제가 있으면 안내문(문자열)을, 정상이면 nil 을 돌려준다.
 local function validate_world_source(source_dir, worlds_dir)
-	if not core.is_dir(source_dir) then
+	if not is_dir_safe(source_dir) then
 		return "폴더를 찾을 수 없습니다."
 	end
 	if dir_has_entry(source_dir, "world.mt", false) then
@@ -161,8 +175,9 @@ local function import_world(source_dir)
 	local target_name = find_free_world_name(worlds_dir, path_basename(source_dir))
 	local target_dir = worlds_dir .. DIR_DELIM .. target_name
 	-- keep_source=true: 원본은 지우지 않는다.
-	if not core.copy_dir(source_dir, target_dir, true) then
-		core.delete_dir(target_dir)
+	local copy_ok, copy_result = pcall(core.copy_dir, source_dir, target_dir, true)
+	if not copy_ok or not copy_result then
+		pcall(core.delete_dir, target_dir)
 		load_world_status = "복사에 실패했습니다. 디스크 공간과 권한을 확인하세요."
 		return false
 	end
@@ -304,7 +319,7 @@ local function create_load_world_browser()
 	browser.data.selected = 0
 
 	local start_dir = load_world_last_dir or core.get_user_path()
-	if not core.is_dir(start_dir) then
+	if not is_dir_safe(start_dir) then
 		start_dir = (browser.data.drives[1] and (browser.data.drives[1] .. ":/")) or "/"
 	end
 	browser_go_to(browser.data, start_dir)
