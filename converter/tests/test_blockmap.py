@@ -60,9 +60,9 @@ class BlockMapLoadingTest(unittest.TestCase):
             resolved, kind = self.block_map.resolve(name, {})
             self.assertEqual((resolved.node_name, kind), (AIR_NODE, MatchKind.AIR))
 
-    def test_unknown_block_becomes_stone_and_is_reported_as_default(self) -> None:
+    def test_unknown_block_becomes_dirt_and_is_reported_as_default(self) -> None:
         resolved, kind = self.block_map.resolve("minecraft:totally_new_block", {})
-        self.assertEqual((resolved.node_name, kind), ("mcl_core:stone", MatchKind.DEFAULT))
+        self.assertEqual((resolved.node_name, kind), ("mcl_core:dirt", MatchKind.DEFAULT))
 
     def test_fallback_rule_applies_to_unknown_leaves(self) -> None:
         resolved, kind = self.block_map.resolve("minecraft:future_tree_leaves", {})

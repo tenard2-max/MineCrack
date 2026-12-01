@@ -101,7 +101,7 @@ class LegacyBlockTableTest(unittest.TestCase):
             build_table(b'{"blocks": {"1:0": "minecraft:stone"}}')
 
     def test_every_flattened_name_is_mapped_or_reported(self) -> None:
-        """표의 모든 1.13 이름이 대응표에서 해석된다. 기본값(돌)으로 떨어지는 이름은 의도한 몇 개뿐이어야 한다."""
+        """표의 모든 1.13 이름이 대응표에서 해석된다. 기본값(흙)으로 떨어지는 이름은 의도한 몇 개뿐이어야 한다."""
         from converter.blockmap import BlockMap, MatchKind
         block_map = BlockMap.load()
         data = json.loads(LEGACY_BLOCKS_PATH.read_text(encoding="utf-8"))
@@ -304,13 +304,13 @@ class LegacyPipelineTest(PipelineTestCase):
         self.assertEqual(scan.peeked_formats[FORMAT_NUMERIC_LEGACY], 3)
         self.assertGreater(scan.estimated_blocks, 0)
 
-    def test_unknown_mod_ids_become_stone_and_are_counted_per_id(self) -> None:
+    def test_unknown_mod_ids_become_dirt_and_are_counted_per_id(self) -> None:
         make_numeric_save(self.save, {(0, 0): {
             (0, 64, 0): (300, 0), (1, 64, 0): (300, 5), (2, 64, 0): (1234, 0), (3, 64, 0): (STONE_ID, 0),
         }})
         report = self.convert()
         nodes = read_world_nodes(report.output_dir)
-        self.assertEqual(nodes[(0, 2, -1)][0], "mcl_core:stone")
+        self.assertEqual(nodes[(0, 2, -1)][0], "mcl_core:dirt")
         self.assertEqual(report.stats.default_blocks[f"{UNKNOWN_BLOCK_PREFIX}300"], 2)
         self.assertEqual(report.stats.default_blocks[f"{UNKNOWN_BLOCK_PREFIX}1234"], 1)
         text = (report.output_dir / "CONVERSION_REPORT.txt").read_text(encoding="utf-8")

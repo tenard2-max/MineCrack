@@ -2,7 +2,7 @@
 
 대응표는 코드가 아니라 데이터 파일(block_map.json)로 분리했다. 이 모듈은 그 파일을 읽어
 (1) 정확 매칭 표, (2) 색/나무 종류 같은 "가족(families)" 확장, (3) 구버전 이름 별칭,
-(4) 대응이 없을 때의 규칙(fallback_rules)과 기본 노드(돌) 순서로 해석한다.
+(4) 대응이 없을 때의 규칙(fallback_rules)과 기본 노드(흙) 순서로 해석한다.
 
 block_map.json 항목(spec) 형식:
     "minecraft:stone": "mcl_core:stone"                       # 문자열 = 노드 이름만
@@ -195,7 +195,7 @@ class BlockMap:
     """블록 대응표. load() 로 만들고 resolve() 로 변환한다."""
 
     def __init__(self, data: dict[str, Any]) -> None:
-        self.default_node: str = data.get("default_node", "mcl_core:stone")
+        self.default_node: str = data.get("default_node", "mcl_core:dirt")
         self.air_blocks: set[str] = set(data.get("air_blocks", []))
         self.aliases: dict[str, str] = dict(data.get("aliases", {}))
         self.fallback_rules: list[dict[str, str]] = list(data.get("fallback_rules", []))

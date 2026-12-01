@@ -1,7 +1,7 @@
 {
   "_comment": "마인크래프트 자바판 블록 -> VoxeLibre 노드 대응표. 형식 설명은 converter/blockmap.py 상단 주석 참고. 이 파일에 적힌 모든 대상 노드는 converter/data/voxelibre_nodes.tsv(VoxeLibre 0.93 실제 등록 목록)에 존재해야 하며 단위 테스트가 검사한다.",
   "format_version": 1,
-  "default_node": "mcl_core:stone",
+  "default_node": "mcl_core:dirt",
   "air_blocks": ["minecraft:air", "minecraft:cave_air", "minecraft:void_air"],
 
   "aliases": {

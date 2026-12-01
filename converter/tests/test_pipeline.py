@@ -154,13 +154,13 @@ class BlockStateConversionTest(PipelineTestCase):
         self.assertEqual(nodes[(4, 66, -2)], ("mcl_torches:torch_wall", 5))
         self.assertEqual(nodes[(5, 66, -2)], ("mcl_core:water_flowing", 5))
 
-    def test_unmapped_blocks_become_stone_and_are_reported(self) -> None:
+    def test_unmapped_blocks_become_dirt_and_are_reported(self) -> None:
         make_save(self.save, {(0, 0): {(0, 64, 0): ("minecraft:totally_new_block", {}),
                                        (1, 64, 0): ("minecraft:totally_new_block", {}),
                                        (2, 64, 0): ("minecraft:some_new_button", {})}})
         report = self.convert()
         nodes = read_world_nodes(report.output_dir)
-        self.assertEqual(nodes[(0, 66, -1)][0], "mcl_core:stone")
+        self.assertEqual(nodes[(0, 66, -1)][0], "mcl_core:dirt")
         self.assertNotIn((2, 66, -1), nodes)  # _button 규칙 -> 공기
         self.assertEqual(report.stats.default_blocks["minecraft:totally_new_block"], 2)
         self.assertEqual(report.stats.rule_blocks["minecraft:some_new_button"], 1)

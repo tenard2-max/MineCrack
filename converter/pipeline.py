@@ -129,7 +129,7 @@ class ConversionStats:
     nodes_converted: int = 0       # 변환한(공기 제외) 노드 수
     chunks_by_format: Counter = field(default_factory=Counter)  # 청크 형식(FORMAT_*) -> 해석한 청크 수
     kind_counts: Counter = field(default_factory=Counter)      # MatchKind -> 노드 수
-    default_blocks: Counter = field(default_factory=Counter)   # 대응 없음 -> 돌로 바꾼 MC 블록 이름 -> 노드 수
+    default_blocks: Counter = field(default_factory=Counter)   # 대응 없음 -> 흙으로 바꾼 MC 블록 이름 -> 노드 수
     rule_blocks: Counter = field(default_factory=Counter)      # 규칙(근사)으로 대응한 MC 블록 이름 -> 노드 수
     errors: list = field(default_factory=list)
 
@@ -816,10 +816,10 @@ def render_report_text(report: ConversionReport) -> str:
     unknown_ids = Counter({name: count for name, count in stats.default_blocks.items()
                            if name.startswith(UNKNOWN_BLOCK_PREFIX)})
     other_defaults = stats.default_blocks - unknown_ids
-    lines += ["", "[대응 없는 블록 -> 돌(mcl_core:stone)로 대체]"]
+    lines += ["", "[대응 없는 블록 -> 흙(mcl_core:dirt)으로 대체]"]
     lines += [f"  {name}: {count:,}칸" for name, count in other_defaults.most_common()] or ["  (없음)"]
     if unknown_ids:
-        lines += ["", "[숫자 ID 표에 없는 블록 (포지 모드 블록 등) -> 돌(mcl_core:stone)로 대체]"]
+        lines += ["", "[숫자 ID 표에 없는 블록 (포지 모드 블록 등) -> 흙(mcl_core:dirt)으로 대체]"]
         lines += [f"  ID {name.removeprefix(UNKNOWN_BLOCK_PREFIX)}: {count:,}칸" for name, count in unknown_ids.most_common()]
     lines += ["", "[규칙으로 근사 대응한 블록 (정확하지 않을 수 있음; 공기로 바뀐 것 포함)]"]
     lines += [f"  {name}: {count:,}칸" for name, count in stats.rule_blocks.most_common()] or ["  (없음)"]
